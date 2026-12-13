@@ -1,0 +1,13 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.prev.*
+*.zip
+*.log
+.env*
+*.pfx
+*.key
+settings.json
+*.WebView2/

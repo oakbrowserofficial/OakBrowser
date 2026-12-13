@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Oak Browser Start</title>
+<style>
+  :root{
+    --bg:#ffffff; --card:#ffffff; --line:#e0e0e6; --ink:#15141a;
+    --dim:#5b5b66; --leaf:#0060df; --leaf2:#0050bd;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{color-scheme:dark;--bg:#1c1b22;--card:#42414d;--line:#5b5b66;
+      --ink:#fbfbfe;--dim:#b9b9c3;--leaf:#00ddff;--leaf2:#00c2e8}
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Segoe UI',system-ui,sans-serif;color:var(--ink);
+       background:var(--bg);min-height:100vh;
+       display:flex;flex-direction:column;align-items:center}
+  /* Wallpaper + glow live on fixed viewport layers instead of
+     background-attachment:fixed — the attachment approach gets clipped at
+     fractional DPI zoom in Chromium (the "cut off background" bug). */
+  body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;
+               background-image:var(--wall,none);background-position:center;
+               background-size:cover;background-repeat:no-repeat;transition:opacity .3s ease}
+  body.haswall::before{opacity:1}
+  body.glowbg::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+               background:radial-gradient(900px 420px at 50% -8%, var(--glowc, transparent) 0%, transparent 65%)}
+  .wrap{width:min(760px,92vw);flex:1;display:flex;flex-direction:column;
+        align-items:center;justify-content:center;padding-bottom:8vh}
+
+  header{display:flex;align-items:center;gap:16px;justify-content:center}
+  header img{width:88px;height:88px;display:block}
+  h1{font-size:52px;margin:0;font-weight:800;letter-spacing:.5px;color:#fff;
+     text-shadow:0 0 8px rgba(255,255,255,.28),0 0 18px rgba(255,255,255,.13)}
+  h1 span{color:#5cb85c; /* shield green */
+     text-shadow:0 0 8px rgba(92,184,92,.35),0 0 18px rgba(92,184,92,.18)}
+  .tagline{margin:14px 0 0;color:var(--dim);font-size:15.5px;text-align:center}
+
+  form{display:flex;align-items:center;gap:11px;width:min(560px,88vw);margin-top:64px;
+       background:var(--card);
+       border:1px solid var(--line);
+       border-radius:999px;padding:9px 12px 9px 18px;
+       box-shadow:0 1px 2px rgba(21,20,26,.06), 0 10px 30px rgba(21,20,26,.10);
+       transition:border-color .25s ease, box-shadow .25s ease, transform .25s ease}
+  form:hover{box-shadow:0 2px 4px rgba(21,20,26,.07), 0 12px 34px rgba(21,20,26,.13)}
+  form:focus-within{border-color:#5cb85c;transform:translateY(-1px);
+       box-shadow:0 2px 6px rgba(21,20,26,.08), 0 14px 38px rgba(92,184,92,.22)}
+  .mag{width:19px;height:19px;flex:none;color:var(--dim);transition:color .25s ease}
+  .mag svg{display:block;width:100%;height:100%}
+  form:focus-within .mag{color:#5cb85c}
+  form input{flex:1;border:0;outline:0;background:transparent;color:var(--ink);
+             font-size:17px;padding:10px 4px}
+  form input::placeholder{color:var(--dim)}
+
+  .widgets{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-top:36px;
+           max-width:min(660px,90vw)}
+  .widget{display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;
+          padding:8px 2px;border-radius:12px;width:78px;position:relative;
+          transition:transform .18s ease, background .18s ease}
+  .widget:hover{background:rgba(128,128,128,.10);transform:translateY(-2px)}
+  .widget .av{position:relative;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+          font-weight:700;font-size:19px;color:#fff;box-shadow:0 1px 3px rgba(21,20,26,.18);overflow:hidden}
+  .widget .av .lt{position:relative}
+  .widget .av img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
+          background:#fff;border-radius:50%}
+  .widget .nm{font-size:12px;color:var(--ink);max-width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* Tile editing — ✎ Edit tiles swaps the strip into edit mode: every tile
+     gets a ✕ badge, clicking a tile renames/re-addresses it, and a ＋ tile
+     appends new ones. */
+  .widget .x{display:none;position:absolute;top:0;right:4px;width:18px;height:18px;border-radius:50%;
+             border:0;background:#e0533d;color:#fff;font-size:11px;line-height:18px;text-align:center;
+             cursor:pointer;padding:0;font-family:inherit;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+  .widget .x:hover{background:#c4432f;transform:scale(1.08)}
+  body.editing .widget .x{display:block}
+  body.editing .widget{background:rgba(128,128,128,.10)}
+  .wadd{display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;
+        padding:8px 2px;border-radius:12px;width:78px}
+  .wadd .plus{width:44px;height:44px;border-radius:50%;border:2px dashed var(--dim);
+              display:flex;align-items:center;justify-content:center;font-size:22px;color:var(--dim)}
+  .wadd .nm{font-size:12px;color:var(--dim)}
+  .wadd:hover .plus{border-color:var(--ink);color:var(--ink)}
+  .edittiles{margin-top:16px;font-size:12.5px;color:var(--dim);cursor:pointer;user-select:none;
+             padding:4px 14px;border-radius:999px;transition:color .2s ease,background .2s ease}
+  .edittiles:hover{color:var(--ink);background:rgba(128,128,128,.10)}
+
+  /* Tile dialog — themed off the same variables as the rest of the page. */
+  #wmodal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+          background:rgba(0,0,0,.45);z-index:10}
+  #wmodal.hidden{display:none}
+  .mcard{width:min(340px,86vw);background:var(--card);border:1px solid var(--line);border-radius:14px;
+         padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+  .mcard h2{margin:0 0 4px;font-size:16px}
+  .mcard label{display:block;font-size:12px;color:var(--dim);margin:10px 0 4px}
+  .mcard input{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);
+               color:var(--ink);font-size:14px;padding:8px 10px;outline:0;font-family:inherit}
+  .mcard input:focus{border-color:#5cb85c}
+  .mrow{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+  .mrow button{border:0;border-radius:8px;padding:8px 14px;font-size:13px;cursor:pointer;font-family:inherit}
+  #mremove{margin-right:auto;background:transparent;color:#e0533d}
+  #mremove:hover{background:rgba(224,83,61,.12)}
+  #mremove.hidden{display:none}
+  #mcancel{background:transparent;color:var(--ink)}
+  #mcancel:hover{background:rgba(128,128,128,.12)}
+  #msave{background:#5cb85c;color:#fff}
+  #msave:hover{background:#4aa34a}
+
+  footer{padding:18px;color:var(--dim);font-size:12.5px;text-align:center}
+  .protection-summary{margin:20px 0 0;color:var(--dim);font-size:13px;text-align:center;line-height:1.7}
+  .protection-summary b{color:var(--ink);font-weight:600}
+  footer a{color:var(--dim);text-decoration:underline;text-underline-offset:2px}
+  footer a:hover{color:var(--leaf)}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Oak <span>Browser</span></h1>
+    </header>
+    <p class="tagline">Private Browsing Grows Here</p>
+
+    <form action="https://duckduckgo.com/" method="get">
+      <span class="mag" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+             stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="16.6" y1="16.6" x2="21" y2="21"></line>
+        </svg>
+      </span>
+      <input name="q" placeholder="Search the web" autofocus autocomplete="off">
+    </form>
+
+    <div id="widgets" class="widgets" style="display:none"></div>
+    <div id="editTiles" class="edittiles" title="Rename, re-address, add or remove tiles">✎ Edit tiles</div>
+    <p id="protectionSummary" class="protection-summary" hidden>
+      <b>Blocked this session</b><br>
+      Ads <span id="blockedAds">0</span> · Trackers <span id="blockedTrackers">0</span> ·
+      Threats <span id="blockedThreats">0</span> · Third-party cookies <span id="blockedCookies">0</span>
+    </p>
+  </div>
+
+  <footer><a href="bugreport.html" target="_blank">Report a bug</a></footer>
+
+  <div id="wmodal" class="hidden">
+    <div class="mcard">
+      <h2 id="mtitle">Edit tile</h2>
+      <label for="mname">Name</label>
+      <input id="mname" maxlength="24" autocomplete="off">
+      <label for="murl">Address</label>
+      <input id="murl" placeholder="example.com" autocomplete="off">
+      <div class="mrow">
+        <button id="mremove" type="button">Remove</button>
+        <button id="mcancel" type="button">Cancel</button>
+        <button id="msave" type="button">Save</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  async function loadStats(){
+    try{
+      const bridge = window.chrome?.webview?.hostObjects?.OakBridge;
+      if(!bridge) return;
+      const data = JSON.parse(await bridge.GetStats());
+      for (const category of ['Ads', 'Trackers', 'Threats', 'Cookies']) {
+        document.getElementById('blocked' + category).textContent =
+          Number(data[category.toLowerCase()]).toLocaleString();
+      }
+      document.getElementById('protectionSummary').hidden = false;
+    }catch(e){ /* stats are optional */ }
+  }
+  loadStats();
+  setInterval(loadStats, 2000);
+
+  // The search box follows the engine chosen in Settings (DuckDuckGo by
+  // default): the form's GET action becomes that engine's search endpoint,
+  // and the placeholder names it.
+  let lastEngineAction = '';
+  async function syncEngine(){
+    try{
+      const bridge = window.chrome?.webview?.hostObjects?.OakBridge;
+      if(!bridge) return;
+      const g = JSON.parse(await bridge.GetGeneral());
+      const cur = (g.engines || []).find(e => e.id === g.searchEngine);
+      const action = cur ? cur.action : 'https://duckduckgo.com/';
+      if (action !== lastEngineAction){
+        lastEngineAction = action;
+        const form = document.querySelector('form');
+        form.action = action;
+        form.querySelector('input').placeholder =
+          'Search the web with ' + (cur ? cur.name : 'DuckDuckGo');
+      }
+    }catch(e){ /* engine sync is optional */ }
+  }
+  syncEngine(); setInterval(syncEngine, 2000);
+
+  // Follow the browser surface: "Black" = Firefox-dark new tab, "White" = light.
+  async function syncSurface(){
+    try{
+      const t = JSON.parse(await window.chrome.webview.hostObjects.OakBridge.GetTheme());
+      const dark = (t.background === 'Black');
+      const r = document.documentElement.style;
+      r.setProperty('--bg',   dark ? '#1c1b22' : '#ffffff');
+      r.setProperty('--card', dark ? '#42414d' : '#ffffff');
+      r.setProperty('--line', dark ? '#5b5b66' : '#e0e0e6');
+      r.setProperty('--ink',  dark ? '#fbfbfe' : '#15141a');
+      r.setProperty('--dim',  dark ? '#b9b9c3' : '#5b5b66');
+      r.setProperty('--leaf', dark ? '#00ddff' : '#0060df');
+      r.setProperty('--leaf2',dark ? '#00c2e8' : '#0050bd');
+      // Heading adapts to the surface: glowing white "Oak" on dark, glowing
+      // near-black on light. "Browser" stays shield-green in both.
+      const h = document.querySelector('h1');
+      if (dark) {
+        h.style.color = '#ffffff';
+        h.style.textShadow = '0 0 8px rgba(255,255,255,.28), 0 0 18px rgba(255,255,255,.13)';
+      } else {
+        h.style.color = '#5b5b66';
+        h.style.textShadow = '0 0 8px rgba(91,91,102,.28), 0 0 18px rgba(91,91,102,.13)';
+      }
+      // Custom background image under a readability scrim + the accent glow,
+      // painted as fixed viewport layers (body::before / ::after — see the
+      // CSS note on why background-attachment:fixed was dropped).
+      const rootEl = document.documentElement;
+      if (t.wallpaper) {
+        const scrim = dark ? 'rgba(28,27,34,.60)' : 'rgba(255,255,255,.62)';
+        rootEl.style.setProperty('--wall', `linear-gradient(${scrim}, ${scrim}), url("${t.wallpaper}")`);
+        document.body.classList.add('haswall');
+      } else {
+        document.body.classList.remove('haswall');
+      }
+      rootEl.style.setProperty('--glowc', t.accent + (dark ? '1c' : '14'));
+      document.body.classList.toggle('glowbg', !!t.glow);
+    }catch(e){}
+  }
+  setInterval(syncSurface, 1500);
+  syncSurface();
+
+  // Start-page widgets — fully editable in place. "✎ Edit tiles" turns the
+  // strip into edit mode: click a tile to rename/re-address it, ✕ removes it,
+  // ＋ appends a new one. Edits are saved through the bridge as "Name | URL"
+  // lines — the same store the Settings page edits. Nothing configured →
+  // defaults: YouTube, Reddit, Wikipedia. Each tile shows the site's logo
+  // (DuckDuckGo's icon CDN first, the site's own favicon as fallback — until
+  // one loads, the colored letter avatar stands in, and it returns if both
+  // logo sources fail).
+  const PALETTE = ['#e0533d','#3d7be0','#c9a227','#5cb85c','#8e5cd9','#00a3a3','#d4657f','#6b7280'];
+  let widgets = [];          // [{ name, url }] as last rendered
+  let editing = false;
+  let editIndex = -1;        // tile open in the dialog; -1 = adding a new one
+  let lastWidgets = '';
+  let ignorePollsUntil = 0;  // let a just-saved edit win over the 4s poll
+
+  const bridge = () => window.chrome?.webview?.hostObjects?.OakBridge;
+
+  function normalizeUrl(u){
+    u = (u || '').trim();
+    if (u && !/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u;
+    return u;
+  }
+
+  function makeTile(w, i){
+    const el = document.createElement('div');
+    el.className = 'widget';
+    el.title = editing ? 'Click to edit "' + w.name + '"' : w.name;
+    const av = document.createElement('div');
+    av.className = 'av';
+    av.style.background = PALETTE[i % PALETTE.length];
+    const lt = document.createElement('span');
+    lt.className = 'lt';
+    lt.textContent = (w.name || '?').trim().charAt(0).toUpperCase();
+    av.appendChild(lt);
+    // Site logo on top of the letter avatar: DuckDuckGo's icon CDN first,
+    // then the site's own favicon; both fail → the letter remains.
+    try {
+      const site = new URL(w.url).hostname;
+      const img = document.createElement('img');
+      img.alt = '';
+      const sources = [`https://icons.duckduckgo.com/ip3/${site}.ico`, `https://${site}/favicon.ico`];
+      let step = 0;
+      img.addEventListener('error', () => {
+        step += 1;
+        if (step < sources.length) img.src = sources[step];
+        else img.remove();
+      });
+      img.src = sources[0];
+      av.appendChild(img);
+    } catch(e) { /* bad URL — the letter avatar stands */ }
+    const nm = document.createElement('div');
+    nm.className = 'nm';
+    nm.textContent = w.name;
+    el.append(av, nm);
+    el.addEventListener('click', () => {
+      if (editing) { openDialog(i); return; }
+      try { bridge().OpenWidget(w.url); }
+      catch(e){ location.href = w.url; }
+    });
+    return el;
+  }
+
+  function renderTiles(){
+    const strip = document.getElementById('widgets');
+    strip.innerHTML = '';
+    widgets.forEach((w, i) => {
+      const el = makeTile(w, i);
+      if (editing) {
+        const x = document.createElement('button');
+        x.className = 'x'; x.textContent = '✕'; x.title = 'Remove ' + w.name;
+        x.addEventListener('click', (e) => { e.stopPropagation(); widgets.splice(i, 1); saveWidgets(); });
+        el.appendChild(x);
+      }
+      strip.appendChild(el);
+    });
+    if (editing) {
+      const add = document.createElement('div');
+      add.className = 'wadd'; add.title = 'Add a tile';
+      const plus = document.createElement('div'); plus.className = 'plus'; plus.textContent = '＋';
+      const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = 'Add';
+      add.append(plus, nm);
+      add.addEventListener('click', () => openDialog(-1));
+      strip.appendChild(add);
+    }
+    strip.style.display = (widgets.length || editing) ? 'flex' : 'none';
+  }
+
+  async function loadWidgets(){
+    try{
+      const b = bridge();
+      if(!b || Date.now() < ignorePollsUntil) return;
+      const data = await b.GetWidgets();
+      if (data === lastWidgets) return;
+      lastWidgets = data;
+      widgets = JSON.parse(data);
+      renderTiles();
+    }catch(e){ /* widgets are optional */ }
+  }
+
+  function saveWidgets(){
+    // "-" marks "configured, but every tile was removed" so the defaults
+    // don't come back after an intentional wipe.
+    const text = widgets.length ? widgets.map(w => `${w.name} | ${w.url}`).join('\n') : '-';
+    try { bridge().SetWidgets(text); } catch(e){}
+    ignorePollsUntil = Date.now() + 1500;  // the poll may briefly read the old value
+    lastWidgets = '';                      // force a re-render once it lands
+    renderTiles();
+  }
+
+  function openDialog(i){
+    editIndex = i;
+    const add = i < 0;
+    document.getElementById('mtitle').textContent = add ? 'Add a tile' : 'Edit tile';
+    document.getElementById('mname').value = add ? '' : (widgets[i]?.name || '');
+    document.getElementById('murl').value  = add ? '' : (widgets[i]?.url || '');
+    document.getElementById('mremove').classList.toggle('hidden', add);
+    document.getElementById('wmodal').classList.remove('hidden');
+    document.getElementById('mname').focus();
+  }
+
+  function closeDialog(){ document.getElementById('wmodal').classList.add('hidden'); }
+
+  function saveDialog(){
+    const name = document.getElementById('mname').value.trim();
+    const url = normalizeUrl(document.getElementById('murl').value);
+    if (!name || !url) return;   // both fields required — the dialog stays open
+    const w = { name, url };
+    if (editIndex < 0) widgets.push(w); else widgets[editIndex] = w;
+    closeDialog();
+    saveWidgets();
+  }
+
+  document.getElementById('editTiles').addEventListener('click', () => {
+    editing = !editing;
+    document.body.classList.toggle('editing', editing);
+    document.getElementById('editTiles').textContent = editing ? '✓ Done' : '✎ Edit tiles';
+    renderTiles();
+  });
+  document.getElementById('msave').addEventListener('click', saveDialog);
+  document.getElementById('mcancel').addEventListener('click', closeDialog);
+  document.getElementById('mremove').addEventListener('click', () => {
+    if (editIndex >= 0) { widgets.splice(editIndex, 1); closeDialog(); saveWidgets(); }
+  });
+  document.getElementById('wmodal').addEventListener('click', (e) => {
+    if (e.target.id === 'wmodal') closeDialog();   // click on the dimmed backdrop
+  });
+  document.addEventListener('keydown', (e) => {
+    const open = !document.getElementById('wmodal').classList.contains('hidden');
+    if (e.key === 'Escape' && open) closeDialog();
+    if (e.key === 'Enter' && open) saveDialog();
+  });
+
+  loadWidgets(); setInterval(loadWidgets, 4000);
+
+</script>
+</body>
+</html>

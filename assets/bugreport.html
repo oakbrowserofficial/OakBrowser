@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Oak Browser — Bug Report</title>
+<style>
+  :root{
+    --bg:#10140d; --card:#1b2315; --line:#2b3a20; --ink:#e6efdc;
+    --dim:#96a58a; --leaf:#7aa84a; --leaf2:#5d8a36;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Segoe UI',system-ui,sans-serif;color:var(--ink);
+       background:radial-gradient(1200px 600px at 50% -10%, var(--bg2, #1d2b14) 0%, var(--bg) 60%);
+       min-height:100vh;display:flex;flex-direction:column;align-items:center}
+  .wrap{width:min(680px,92vw);margin-top:11vh}
+  header{display:flex;align-items:center;gap:12px;justify-content:center}
+  header img{width:54px;height:54px;display:block}
+  h1{font-size:30px;margin:0;letter-spacing:1px}
+  .tag{color:var(--dim);text-align:center;margin:8px 0 26px;font-size:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;
+        box-shadow:0 10px 40px rgba(0,0,0,.45)}
+  textarea{width:100%;min-height:170px;resize:vertical;border:1px solid var(--line);
+           background:var(--bg);color:var(--ink);border-radius:10px;padding:12px 14px;
+           font-size:14.5px;line-height:1.55;font-family:inherit;outline:0}
+  textarea:focus{border-color:var(--leaf)}
+  textarea::placeholder{color:var(--dim)}
+  .row{display:flex;align-items:center;gap:12px;margin-top:12px}
+  .count{color:var(--dim);font-size:13px}
+  .count.ok{color:var(--leaf)}
+  .count.bad{color:#d46a5b}
+  .btnrow{display:flex;gap:10px;margin-left:auto}
+  button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;
+         padding:10px 18px;font-size:14px;cursor:pointer}
+  button:hover{border-color:var(--leaf)}
+  #send{border:0;background:linear-gradient(180deg,var(--leaf),var(--leaf2));color:#0e130a;
+        font-weight:700}
+  #send:disabled{opacity:.45;cursor:default}
+  #send:disabled:hover{border:0}
+  .saved{display:none;text-align:center;padding:26px 10px}
+  .saved h2{margin:0 0 8px;font-size:20px;color:var(--leaf)}
+  .saved p{color:var(--dim);font-size:13.5px;margin:6px 0 18px}
+  .saved code{color:var(--ink)}
+  .actions{display:flex;gap:12px;justify-content:center}
+  .err{display:none;color:#d46a5b;font-size:13px;margin-top:10px;text-align:center}
+  footer{margin-top:auto;padding:20px;color:var(--dim);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <img src="logo.png" alt="">
+      <h1>Bug <span style="color:var(--leaf)">Report</span></h1>
+    </header>
+    <p class="tag">Tell us what went wrong — what you did, what you expected, what happened.</p>
+
+    <div class="card" id="formcard">
+      <textarea id="body" maxlength="2000" spellcheck="false" autofocus
+        placeholder="Describe the bug in your own words (10–100 words).&#10;&#10;Example: I opened three tabs and played a video in the third. When I closed the first tab, the video kept playing but the sound stopped…"></textarea>
+      <div class="row">
+        <span class="count" id="count" aria-live="polite">0 recognized words</span>
+        <span class="btnrow">
+          <button id="cancel" type="button">Cancel</button>
+          <button id="send" type="button" disabled>Submit report</button>
+        </span>
+      </div>
+      <p class="count" id="cooldown" role="status" hidden></p>
+      <div class="err" id="err" role="status"></div>
+    </div>
+
+    <div class="card saved" id="savedcard">
+      <h2>Report saved — thank you</h2>
+      <p id="corrections" hidden></p>
+      <p>Your report was written to <code>%APPDATA%\Oak Browser\bugreports</code>.<br>
+      It stays on this device; Oak Browser never uploads anything.</p>
+      <div class="actions">
+        <button id="openfolder" type="button">Open reports folder</button>
+        <button id="back" type="button">Back to Start</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>Use 10–100 words recognized by the Windows English dictionary. Likely typos are corrected when you submit.</footer>
+
+<script>
+  const bridge = () => window.chrome?.webview?.hostObjects?.OakBridge;
+  const $ = id => document.getElementById(id);
+
+  // ---- theme sync (same as the start page) ----
+  async function syncTheme(){
+    try{
+      const t = JSON.parse(await bridge().GetTheme());
+      const r = document.documentElement.style;
+      r.setProperty('--bg', t.bg);  r.setProperty('--bg2', t.bg2);
+      r.setProperty('--card', t.card); r.setProperty('--line', t.line);
+      r.setProperty('--ink', t.ink); r.setProperty('--dim', t.dim);
+      r.setProperty('--leaf', t.accent); r.setProperty('--leaf2', t.accentDark);
+      document.body.style.backgroundImage = t.glow
+        ? 'radial-gradient(1200px 600px at 50% -10%, var(--bg2, #1d2b14) 0%, var(--bg) 60%)'
+        : 'none';
+    }catch(e){}
+  }
+  syncTheme();
+  setInterval(syncTheme, 1200);
+
+  const webview = window.chrome?.webview;
+  let revision = 0;
+  let checkTimer;
+  let cooldownTimer;
+  let cooldownUntil = 0;
+  function showError(message) {
+    $('err').textContent = message;
+    $('err').style.display = message ? 'block' : 'none';
+  }
+  function requestCheck(submit) {
+    webview?.postMessage({
+      Type: 'bugReport', Revision: revision, Text: $('body').value, Submit: submit
+    });
+  }
+  function showCooldown(seconds) {
+    clearTimeout(cooldownTimer);
+    cooldownUntil = seconds > 0 ? Date.now() + seconds * 1000 : 0;
+    const notice = $('cooldown');
+    notice.hidden = !cooldownUntil;
+    notice.textContent = cooldownUntil
+      ? 'You can submit one report every 12 hours. Next report available ' + new Date(cooldownUntil).toLocaleString() + '.'
+      : '';
+    if (cooldownUntil) cooldownTimer = setTimeout(() => requestCheck(false), seconds * 1000);
+  }
+  function showCount(words, corrections) {
+    const valid = words >= 10 && words <= 100;
+    const label = words === 1 ? 'recognized word' : 'recognized words';
+    const fixes = corrections ? ' · ' + corrections + ' spelling ' + (corrections === 1 ? 'fix' : 'fixes') : '';
+    $('count').textContent = words + ' ' + label + fixes;
+    $('count').className = 'count' + (valid ? ' ok' : words > 100 ? ' bad' : '');
+    $('send').disabled = !valid || cooldownUntil > Date.now();
+  }
+  $('body').addEventListener('input', () => {
+    revision++;
+    clearTimeout(checkTimer);
+    $('send').disabled = true;
+    showError('');
+    if (!$('body').value.trim()) {
+      showCount(0, 0);
+      return;
+    }
+    $('count').textContent = 'Checking words…';
+    checkTimer = setTimeout(() => requestCheck(false), 200);
+  });
+  $('send').addEventListener('click', () => {
+    revision++;
+    $('send').disabled = true;
+    $('body').readOnly = true;
+    showError('');
+    requestCheck(true);
+  });
+  webview?.addEventListener('message', ({ data }) => {
+    if (data?.type !== 'bugReportResult' || data.revision !== revision) return;
+    $('body').readOnly = false;
+    if (data.status === 'checked' || data.status === 'cooldown') showCooldown(data.retrySeconds);
+    showCount(data.words, data.corrections);
+    if (data.status === 'saved') {
+      $('corrections').textContent = data.corrections === 1
+        ? 'Corrected one typo before saving.'
+        : 'Corrected ' + data.corrections + ' typos before saving.';
+      $('corrections').hidden = data.corrections === 0;
+      $('formcard').style.display = 'none';
+      $('savedcard').style.display = 'block';
+    } else if (data.status === 'dictionaryUnavailable') {
+      showError('The Windows English dictionary is unavailable.');
+    } else if (data.status === 'saveFailed') {
+      showError('Could not save the report. Try again in a moment.');
+    }
+  });
+  requestCheck(false);
+  $('cancel').addEventListener('click', () => { location.href = 'index.html'; });
+  $('back').addEventListener('click', () => { location.href = 'index.html'; });
+  $('openfolder').addEventListener('click', () => { try { bridge().OpenBugReportsFolder(); } catch (e) {} });
+</script>
+</body>
+</html>

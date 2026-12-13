@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- The internal namespace stays OakBB (it keys the embedded-resource
+         names); everything users see is "Oak Browser" below. -->
+    <RootNamespace>OakBB</RootNamespace>
+    <AssemblyName>OakBrowser</AssemblyName>
+    <Version>0.4.0</Version>
+    <InformationalVersion>0.4 Early Access</InformationalVersion>
+    <Company>Oak Browser</Company>
+    <Product>Oak Browser</Product>
+    <AssemblyTitle>Oak Browser</AssemblyTitle>
+    <Title>Oak Browser — Private, protection-first browser</Title>
+    <Description>Oak Browser: a privacy-first Windows browser with built-in ad, tracker and malware blocking.</Description>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ApplicationIcon>assets\app.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Built-in protection blocklists are compiled into the app -->
+    <EmbeddedResource Include="assets\blocklists\*.txt" />
+    <EmbeddedResource Include="assets\blocklists\public_suffix_list.dat" />
+    <EmbeddedResource Include="assets\app.ico" />
+    <EmbeddedResource Include="assets\shield.png" />
+    <EmbeddedResource Include="assets\shutter.wav" />
+    <!-- Oak Browser start page, served via the oakbb.home virtual host -->
+    <Content Include="assets\*.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="assets\logo.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="assets\ddg.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Built-in wallpaper library, seeded into %APPDATA%\Oak Browser\wallpaper on first run -->
+    <Content Include="assets\wallpapers\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
