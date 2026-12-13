@@ -10,22 +10,37 @@ internal sealed class UpdateCheckResult
     public string? CurrentVersion { get; init; }
 }
 
-/// <summary>
-/// Client side of Oak Browser's automatic updates. The app polls a small JSON
-/// manifest (Settings → General → "Update feed URL") shaped like:
-///
-///     { "version": "0.2.0", "url": "https://…/OakBrowser-0.2.0.exe", "notes": "…" }
-///
-/// When the manifest's version is newer than the running one, the ☰ menu gains
-/// an "update available" entry that opens the download through Oak's own
-/// pipeline — the same "Download this file?" confirmation and Defender /
-/// VirusTotal scanning as any other download. Nothing is ever installed
-/// silently, and a missing or unreadable manifest is quietly ignored (only a
-/// manual "Check for updates" reports it).
-/// </summary>
+/// <summary>GitHub Releases and custom JSON feeds. Downloads require user action.</summary>
 internal static class UpdateChecker
 {
-    /// <summary>One update found in the manifest.</summary>
+    private const string Repository = "oakbrowserofficial/OakBrowser-Releases";
+    internal const string DefaultFeed = "https://api.github.com/repos/" + Repository + "/releases/latest";
+    internal const string OldFeed = "https://raw.githubusercontent.com/oak-browser/oak-browser/main/update.json";
+
+    internal static UpdateCheckResult ReadRelease(JsonElement root)
+    {
+        UpdateCheckResult Invalid(string error) => new() { Error = error, CurrentVersion = CurrentVersion };
+        if (root.GetProperty("draft").GetBoolean() || root.GetProperty("prerelease").GetBoolean())
+            return Invalid("No published release is available.");
+        string tag = root.GetProperty("tag_name").GetString() ?? "";
+        string version = tag.StartsWith('v') ? tag[1..] : tag;
+        if (!Version.TryParse(version, out var parsed) || parsed.ToString() != version || parsed.Revision >= 0)
+            return Invalid("Unexpected GitHub release version.");
+        if (!IsNewer(version)) return new() { CurrentVersion = CurrentVersion };
+
+        string name = $"OakBrowser-{version}-Windows.zip";
+        string url = $"https://github.com/{Repository}/releases/download/{tag}/{name}";
+        foreach (var asset in root.GetProperty("assets").EnumerateArray())
+        {
+            if (asset.GetProperty("name").GetString() != name ||
+                asset.GetProperty("state").GetString() != "uploaded" ||
+                asset.GetProperty("size").GetInt64() <= 0 ||
+                asset.GetProperty("browser_download_url").GetString() != url) continue;
+            string notes = root.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "";
+            return new() { CurrentVersion = CurrentVersion, Update = new(version, url, notes[..Math.Min(800, notes.Length)]) };
+        }
+        return Invalid("The Windows ZIP is missing from the latest GitHub release.");
+    }
     public sealed record UpdateInfo(string Version, string Url, string Notes);
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
@@ -64,7 +79,9 @@ internal static class UpdateChecker
             if (string.IsNullOrWhiteSpace(manifestUrl))
                 return new UpdateCheckResult { Error = "No update feed is configured.", CurrentVersion = CurrentVersion };
 
-            using var resp = await Http.GetAsync(manifestUrl.Trim());
+            using var request = new HttpRequestMessage(HttpMethod.Get, manifestUrl.Trim());
+            request.Headers.UserAgent.ParseAdd($"OakBrowser/{CurrentVersion}");
+            using var resp = await Http.SendAsync(request);
             if (!resp.IsSuccessStatusCode)
                 return new UpdateCheckResult
                 {
@@ -74,6 +91,7 @@ internal static class UpdateChecker
 
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
             var root = doc.RootElement;
+            if (manifestUrl.Trim() == DefaultFeed) return ReadRelease(root);
             string version = root.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String
                 ? v.GetString() ?? "" : "";
             string url = root.TryGetProperty("url", out var u) && u.ValueKind == JsonValueKind.String

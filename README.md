@@ -1,4 +1,4 @@
-# 🌳 Oak Browser 0.4 Early Access (executable: OakBrowser.exe) — private, protection-first browser for Windows
+# 🌳 Oak Browser 0.4.1 Early Access (executable: OakBrowser.exe) — private, protection-first browser for Windows
 
 Oak Browser is a tabbed desktop browser built on **.NET 9 + Microsoft Edge WebView2**.
 It uses **DuckDuckGo** as its search engine everywhere and screens **every single
@@ -34,7 +34,7 @@ OakBB/
     ├── HomeBridge.cs         # JS ↔ app bridge for the start page (wallpapers, widget tiles, bug reports…)
     ├── DomainCorrector.cs    # omnibox typo auto-correct ("gogle.com" → google.com)
     ├── History.cs            # local browsing history (history.jsonl)
-    ├── UpdateChecker.cs      # ⬆ automatic updates: version-feed polling (manifest JSON)
+    ├── UpdateChecker.cs      # ⬆ automatic updates: GitHub Releases and custom JSON feeds
     ├── ScreenshotTool.cs     # 📷 built-in screenshots (PNG + clipboard, nothing uploaded)
     ├── Settings.cs           # persisted settings (%APPDATA%\Oak Browser\settings.json)
     └── Theme.cs              # accent colors + Firefox Proton-style light/dark chrome themes
@@ -118,3 +118,9 @@ Then click **Reload blocklists** in the Security Center (or restart Oak Browser)
 
 Bookmarks (the ☆ toolbar button already holds the place) · per-site shield exceptions ·
 extension support · automatic blocklist updates.
+
+## Publishing Windows updates
+
+Oak checks https://api.github.com/repos/oakbrowserofficial/OakBrowser-Releases/releases/latest after 45 seconds and every six hours when enabled. Manual checks are available from the menu. No GitHub credentials are bundled.
+
+Set the project version and informational label, build Release, then package the app and its dependencies as OakBrowser-X.Y.Z-Windows.zip. In oakbrowserofficial/OakBrowser-Releases create a draft tagged vX.Y.Z, attach that ZIP, add notes and publish as Latest. GitHub prereleases and drafts are excluded. Keep source and local data out of the public repository. Users of builds predating 0.4.1 need to download the new build once to switch feeds.

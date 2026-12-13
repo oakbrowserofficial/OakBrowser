@@ -10,8 +10,8 @@
          names); everything users see is "Oak Browser" below. -->
     <RootNamespace>OakBB</RootNamespace>
     <AssemblyName>OakBrowser</AssemblyName>
-    <Version>0.4.0</Version>
-    <InformationalVersion>0.4 Early Access</InformationalVersion>
+    <Version>0.4.1</Version>
+    <InformationalVersion>0.4.1 Early Access</InformationalVersion>
     <Company>Oak Browser</Company>
     <Product>Oak Browser</Product>
     <AssemblyTitle>Oak Browser</AssemblyTitle>

@@ -32,7 +32,7 @@ public sealed class PersistedState
     public string Widgets { get; set; } = "";
     public List<SavedBookmark> Bookmarks { get; set; } = new();
     public bool AutoUpdate { get; set; } = true;
-    public string UpdateUrl { get; set; } = "https://raw.githubusercontent.com/oak-browser/oak-browser/main/update.json";
+    public string UpdateUrl { get; set; } = UpdateChecker.DefaultFeed;
 }
 
 public sealed record SavedBookmark(string Title, string Url);
@@ -59,6 +59,8 @@ public static class AppSettings
         }
         catch (Exception ex) { Program.Log(ex); State = new PersistedState(); }
 
+        if (State.UpdateUrl == UpdateChecker.OldFeed)
+            State.UpdateUrl = UpdateChecker.DefaultFeed;
         Theme.SetInitial(State.Theme);
         Theme.SetSurfaceInitial(State.Background);
     }
