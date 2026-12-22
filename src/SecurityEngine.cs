@@ -188,6 +188,9 @@ public sealed class SecurityEngine
         if (BlockAds && !isDocument && topHost is "minecraftskins.com" or "www.minecraftskins.com" &&
             IsSkindexAdLoader(uri))
             return new Verdict(true, BlockCategory.Ads, "Skindex advertising loader");
+        if (BlockTrackers && !isDocument && !string.IsNullOrEmpty(topHost) &&
+            IsEmbeddedTelemetry(uri.Host) && !SameParty(uri.Host, topHost))
+            return new Verdict(true, BlockCategory.Trackers, "Third-party telemetry");
         PathRule enabled = BlockAds ? PathRule.AnyPartyAd : 0;
         if (!isDocument && !string.IsNullOrEmpty(topHost))
         {
@@ -202,9 +205,23 @@ public sealed class SecurityEngine
     }
 
     private static bool IsSkindexAdLoader(Uri uri) =>
+        // Skindex's floating Venatus player uses IMA and a dedicated Bunny Stream library.
+        // Skindex also serves a fallback ad SDK and proxies its creatives locally.
+        (uri.IdnHost is "www.minecraftskins.com" or "minecraftskins.com" &&
+         (uri.AbsolutePath is "/s/adag/sdk.js" or "/miscjs/vnt.js" ||
+          uri.AbsolutePath.StartsWith("/ndwk/rvr/", StringComparison.Ordinal))) ||
+        (uri.IdnHost == "page-kit.io" && uri.AbsolutePath == "/sdk.js") ||
+        uri.IdnHost == "imasdk.googleapis.com" ||
+        (uri.IdnHost == "vz-442f45b2-c3e.b-cdn.net" &&
+         uri.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)) ||
         uri.AbsolutePath.StartsWith("/ad-shield/e/", StringComparison.OrdinalIgnoreCase) ||
         (uri.AbsolutePath.Equals("/loader.min.js", StringComparison.OrdinalIgnoreCase) &&
          uri.IdnHost is "html-load.com" or "content-loader.com" or "css-load.com");
+
+    // Keep dashboards and business tools available when the user visits them directly.
+    private static bool IsEmbeddedTelemetry(string host) => host is
+        "api.bugsnag.com" or "app.bugsnag.com" or "browser.sentry-cdn.com" or
+        "business-api.tiktok.com" or "freshmarketer.com";
 
     private static Verdict MatchThirdPartyPath(Uri uri, string? topHost, PathRule rules)
     {

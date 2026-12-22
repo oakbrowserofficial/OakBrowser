@@ -46095,3 +46095,7 @@ videoplaza.com
 # Venatus ad delivery endpoints (verified December 2026)
 hb.vntsm.io
 edge.venatusmedia.com
+
+# Regional TikTok ad endpoints
+ads-api.tiktok.com
+ads-sg.tiktok.com

@@ -1,4 +1,4 @@
-# 🌳 Oak Browser 0.4.1 Early Access (executable: OakBrowser.exe) — private, protection-first browser for Windows
+# 🌳 Oak Browser 0.5.5 Early Access (executable: OakBrowser.exe) — private, protection-first browser for Windows
 
 Oak Browser is a tabbed desktop browser built on **.NET 9 + Microsoft Edge WebView2**.
 It uses **DuckDuckGo** as its search engine everywhere and screens **every single
@@ -67,18 +67,18 @@ Requires the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/w
 | 📊 **Security Center** | Click the **🛡 N** button: live per-category counters, full log of recent blocked requests, and toggles for every protection. The shield itself cools to warm as you switch protections off — green → lighter green → yellow → orange → burnt orange → red — with the color alone carrying the state. |
 | 🗂 **Tabbed browsing** | Full tab bar — `Ctrl+T` new tab, `Ctrl+W` close, `Ctrl+L` omnibox, middle-click a tab to close, pop-ups/middle-click links open as tabs. |
 | 😴 **Sleeping tabs** | Background tabs fall asleep after a configurable number of minutes (default 15): their WebView2 is suspended and most of its memory is freed. Sleeping tabs are dimmed in the tab strip and wake instantly when clicked. Tabs playing media or mid-navigation simply refuse to sleep and try again on the next sweep. |
-| 🪶 **Lightweight mode** | For older PCs: forces tab sleeping with a short 2-minute timer and turns off the custom background image and glow effects — all surfaces render plain. |
+| 🪶 **Lightweight mode** | For older PCs: forces tab sleeping with a short 2-minute timer and turns off the custom background image. |
 | 🧩 **Start page widgets** | Shortcut tiles under the search box, editable right on the Start page: **✎ Edit tiles** opens edit mode — click a tile to rename/re-address it, ✕ removes it, ＋ adds a new one. Also customizable in Settings → *Start page widgets* (one `Name \| URL` per line); when nothing is configured the defaults **YouTube, Reddit and Wikipedia** are shown. Tiles show the site's logo (DuckDuckGo's icon CDN, the site's own favicon as fallback, a colored letter avatar if both fail). |
 | ⬇ **Download confirmation** | Before anything is saved, Oak Browser asks *"Download this file?"* — showing the file name, the site it comes from and where it will land. Cancel stops it before a single byte is written. |
 | 🧪 **VirusTotal download scanning** | Optional, opt-in by key: paste your own free API key in Settings → Privacy & security and every download's SHA-256 fingerprint is checked against **~70 antivirus engines** before you can open it. 2+ detections → the file is deleted instantly and the site it came from is **permanently blocked** (added to your blocklists, survives restarts). 1 detection → kept but flagged. No key, or a file VT has never seen → the local Microsoft Defender scan takes over (unknowns can optionally be uploaded for a fresh scan, off by default). Only the fingerprint leaves your machine — never the file, unless you enable uploads. |
-| ⚙️ **Settings tab** | The ⚙ button next to ⌂ opens a card-style settings page — *General* (search engine, your own homepage, restore session), *Privacy*, *Threat protection*, *Filter lists*, *Download scanning* and *Appearance* — with toggle switches, your accent color (Oak Green, Yellow, Red, Purple, Black, White), background (Black = dark / White = light) and a background-glow toggle — all saved to `%APPDATA%\Oak Browser\settings.json`. |
+| ⚙️ **Settings tab** | The ⚙ button next to ⌂ opens a card-style settings page — *General* (search engine, your own homepage, restore session), *Privacy*, *Threat protection*, *Filter lists*, *Download scanning* and *Appearance* — with toggle switches, your accent color (Oak Green, Yellow, Red, Purple, Black, White), a light or dark color mode under General — all saved to `%APPDATA%\Oak Browser\settings.json`. |
 | 🖼 **Custom background image** | Pick any picture from your PC under *Appearance → Background image* — it sits behind the Start page and Settings under an automatic readability scrim, in both dark and light mode. The file is copied to `%APPDATA%\Oak Browser\wallpaper` (so the original can move) and never leaves your machine; scripts on web pages can't read it back. |
 | 🏠 **Homepage & restore session** | Set any homepage (default `oakbb.home`); new tabs and the ⌂ Home button open it. *Restore session* reopens your tabs after a restart. |
 | 🕘 **Local history** | Visited pages are kept in a local `history.jsonl` file (never uploaded). Turn recording off with *Browsing history*, or wipe it automatically with *Clear history on exit*. |
 | 🐞 **Report a bug** | The form counts 10–100 words using the Windows English dictionary and corrects likely typos before saving. A Windows profile can save one report every 12 hours. Reports stay in `%APPDATA%\Oak Browser\bugreports` and can be opened in Explorer from the confirmation page. |
 | 🪟 **Split-screen browsing** | The **⧉ toolbar button** (or `Ctrl+Alt+S`, or the ☰ menu) splits the current tab into two panes with a draggable divider — two sites side by side in one tab. The omnibox and back/forward/reload act on the pane you used last; both panes get the full protection pipeline (blocklists, cookie guard, HTTPS upgrade, history). Click ⧉ again to collapse the split. |
 | 📷 **Built-in screenshot tool** | The **camera button** (or `Ctrl+Shift+S`, or the ☰ menu) captures the pane you're on, saves it to `Pictures\Oak Browser Screenshots` and copies it to the clipboard — one keystroke, nothing uploaded anywhere. |
-| ⬇ **Downloads and updates** | The Downloads button opens the download history. It turns green when the configured update feed offers a newer Oak Browser version and gives you options to view downloads or get the update. Update downloads use the existing confirmation and scanning flow. **Check for updates** is also available in the ☰ menu. |
+| ⬇ **Downloads and updates** | The Downloads button opens the download history. It turns green when the configured update feed offers a newer Oak Browser version and gives you options to view downloads or get the update. Installed copies let you choose **Update and restart** for official releases. Custom feeds open manual downloads. **Check for updates** is also available in the ☰ menu. |
 | 🍂 **Falling oak leaves** | Small leaves drift down the first page for five seconds after it loads. The animation plays once per launch and respects Lightweight Mode and reduced-motion preferences. |
 
 ## Extending the blocklists
@@ -121,6 +121,10 @@ extension support · automatic blocklist updates.
 
 ## Publishing Windows updates
 
-Oak checks https://api.github.com/repos/oakbrowserofficial/OakBrowser-Releases/releases/latest after 45 seconds and every six hours when enabled. Manual checks are available from the menu. No GitHub credentials are bundled.
+Update the project version, informational label and About text. Run Package-Windows.ps1 on Windows x64. In oakbrowserofficial/OakBrowser-Releases, draft a release tagged vX.Y.Z with these four files from bin/releases/X.Y.Z before publishing as Latest.
 
-Set the project version and informational label, build Release, then package the app and its dependencies as OakBrowser-X.Y.Z-Windows.zip. In oakbrowserofficial/OakBrowser-Releases create a draft tagged vX.Y.Z, attach that ZIP, add notes and publish as Latest. GitHub prereleases and drafts are excluded. Keep source and local data out of the public repository. Users of builds predating 0.4.1 need to download the new build once to switch feeds.
+- OakBrowser-win-Setup.exe for first-time installation and migration
+- releases.win.json and OakBrowser-X.Y.Z-full.nupkg for Velopack
+- OakBrowser-X.Y.Z-Windows.zip containing Setup for older release checkers
+
+Update updates.json on the release repository's main branch with version X.Y.Z, the direct installer URL and release notes. Installed copies check the latest GitHub release's Velopack feed when either official feed is selected. Older portable copies need to run Setup once. Users should save work and close portable Oak before running Setup, then use the Start menu shortcut.

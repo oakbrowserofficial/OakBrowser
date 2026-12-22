@@ -19,14 +19,12 @@
   }
   *{box-sizing:border-box}
   body{margin:0;font-family:'Segoe UI',system-ui,sans-serif;color:var(--ink);background:var(--bg);min-height:100vh}
-  /* Wallpaper + glow as fixed viewport layers — background-attachment:fixed
+  /* Wallpaper as a fixed viewport layer — background-attachment:fixed
      gets clipped at fractional DPI zoom in Chromium (cut-off background). */
   body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;
                background-image:var(--wall,none);background-position:center;
                background-size:cover;background-repeat:no-repeat;transition:opacity .3s ease}
   body.haswall::before{opacity:1}
-  body.glowbg::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
-               background:radial-gradient(900px 420px at 50% -8%, var(--glowc, transparent) 0%, transparent 65%)}
   .wrap{width:min(620px,92vw);margin:0 auto;padding:56px 0 70px}
 
   h1{font-size:21px;font-weight:700;color:var(--accent-ink);margin:0 0 5px}
@@ -92,43 +90,58 @@
   .bgchip.sel{border-color:var(--accent-ink);color:var(--accent-ink)}
   .bgchip .dot{width:13px;height:13px;border-width:1px;cursor:default}
 
-  /* Wallpaper library (Appearance) */
-  .walltabs{display:flex;gap:8px;flex-wrap:wrap;padding:13px 20px 0}
-  .walltab{background:var(--ctl);border:1px solid var(--ctl-line);color:var(--dim);border-radius:8px;
-    padding:7px 13px;font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer}
-  .walltab:hover{color:var(--ink)}
-  .walltab.sel{border-color:var(--accent-ink);color:var(--accent-ink)}
-  .wallgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:11px;padding:13px 20px 4px}
-  .wallthumb{position:relative;border-radius:9px;overflow:hidden;cursor:pointer;aspect-ratio:16/10;
-    border:2px solid var(--ctl-line);background:var(--ctl)}
-  .wallthumb img{width:100%;height:100%;object-fit:cover;display:block}
-  .wallthumb:hover{border-color:var(--dim)}
-  .wallthumb.sel{border-color:var(--accent-ink)}
-  .wallthumb .tick{position:absolute;top:5px;right:5px;width:19px;height:19px;border-radius:50%;
-    background:var(--accent-ink);color:#fff;font-size:12px;line-height:19px;text-align:center;
-    display:none;box-shadow:0 1px 3px rgba(0,0,0,.4)}
-  .wallthumb.sel .tick{display:block}
-  .wallname{position:absolute;left:0;right:0;bottom:0;padding:14px 7px 5px;font-size:10.5px;color:#fff;
-    text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;
-    background:linear-gradient(transparent, rgba(0,0,0,.66))}
-  .wallempty{padding:2px 0 14px;color:var(--dim);font-size:12px;grid-column:1/-1;margin:0}
-
   footer{color:var(--dim);font-size:12px;margin-top:30px;text-align:center}
   footer code{color:var(--dim);font-size:11px}
+
+  [hidden]{display:none!important}
+  .shell{display:grid;grid-template-columns:230px minmax(0,760px);gap:clamp(30px,5vw,80px);width:min(1120px,93%);margin:auto;justify-content:center;padding:clamp(28px,6vh,78px) 0 68px;--mint:color-mix(in srgb,var(--accent-ink) 13%,var(--card))}
+  aside{position:sticky;top:24px;align-self:start}
+  h1{display:flex;align-items:center;gap:11px;font-size:23px;margin:5px 12px 26px;font-weight:650;letter-spacing:-.6px}
+  h1 img{width:32px;height:32px;object-fit:contain}
+  nav{display:grid;gap:5px}
+  nav button,#reset{cursor:pointer;color:var(--ink);background:none;border:0;font:inherit;font-size:15px;display:flex;align-items:center;gap:13px;text-align:left;padding:12px 14px;border-radius:10px}
+  nav button:last-child{margin-top:16px;position:relative}
+  nav button:last-child:before{content:'';height:1px;background:var(--line);position:absolute;top:-11px;left:10px;right:10px}
+  nav button:hover,.row.action:hover,#reset{background:var(--ctl)}
+  nav button[aria-current]{background:var(--mint);color:var(--accent-ink);font-weight:600;box-shadow:inset 3px 0 var(--accent-ink)}
+  nav svg,.finder svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;flex:none}
+  main{min-width:0}
+  .finder{display:flex;align-items:center;gap:12px;padding:0 15px;height:48px;border:1px solid var(--ctl-line);background:var(--card);border-radius:13px;color:var(--dim)}
+  .finder input{font:inherit;font-size:15px;flex:1;min-width:0;background:transparent;color:var(--ink);border:none;outline:none}
+  kbd{font:12px 'Segoe UI';border:1px solid var(--ctl-line);border-radius:6px;padding:2px 6px}
+  .finder:focus-within,.sw input:focus-visible+i,button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+  .heading{display:flex;align-items:center;justify-content:space-between;margin:28px 1px 23px}
+  .sprig{width:116px;flex:none;color:var(--accent-ink);fill:currentColor}
+  h2{font-size:28px;font-weight:650;letter-spacing:-.7px;margin:0}
+  #summary{margin:5px 0 0;color:var(--dim);font-size:14px}
+  .card{border-radius:17px;box-shadow:0 4px 12px #00000009;margin-bottom:18px}
+  .ct{font-size:17px;padding:20px 22px 6px}
+  .row{padding:17px 22px}
+  .meta b{font-size:15px;font-weight:550}
+  .meta span,.carddesc{font-size:13.5px;overflow-wrap:anywhere}
+  .ctlgrp,.dotrow{max-width:100%;flex-wrap:wrap}
+  .row input[type=text],select{max-width:100%;min-width:0}
+  .hint:empty{display:none}
+  .sw input:not(:checked)+i{background:color-mix(in srgb,var(--dim) 65%,var(--card))}
+  #themes .dot{width:24px;height:24px}
+  @media(max-width:950px){.shell{grid-template-columns:minmax(0,1fr);gap:20px;width:min(92%,760px)}aside{position:static}nav{display:flex;flex-wrap:wrap}nav button{font-size:14px;gap:7px;padding:9px}nav button:last-child{margin:0}nav button:last-child:before{display:none}h1{margin:0 0 15px}}
+  @media(max-width:640px){.row{flex-wrap:wrap;padding:15px}.row:has(.sw),.row.action{flex-wrap:nowrap}.sprig,kbd{display:none}.dotrow{justify-content:start}.ct{padding-left:15px}h2{font-size:24px}.ctlgrp{min-width:0}.row input[type=text]{width:100%}nav svg{display:none}}
+  #checkUpdate{display:inline-flex;align-items:center;gap:8px}
+  #updateSpinner{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  #checkUpdate.checking #updateSpinner{animation:update-spin 1s linear infinite}
+  @keyframes update-spin{to{transform:rotate(360deg)}}
+  @media(prefers-reduced-motion:reduce){#checkUpdate.checking #updateSpinner{animation:none}}
+  #installUpdate[hidden]{display:none}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>Settings</h1>
-  <p class="sub">Everything is stored locally on this device.</p>
-
-  <!-- ============ General ============ -->
-  <div class="card">
-    <div class="ct">General</div>
-    <div class="row">
-      <div class="meta"><b>Search engine</b><span>Used by the address bar and homepage.</span></div>
-      <select id="engine"></select>
-    </div>
+<div class="shell">
+<aside><h1><img src="logo.png" alt="">Settings</h1><nav aria-label="Settings categories"></nav></aside>
+<main>
+<label class="finder"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="find" aria-label="Search settings" placeholder="Search Oak settings" autocomplete="off"><kbd>Ctrl K</kbd></label>
+<div class="heading"><div><h2></h2><p id="summary" role="status"></p></div>
+<svg class="sprig" viewBox="0 0 140 76" aria-hidden="true"><defs><path id="blade" d="M0 0C-4-9-19-6-14-15Q-5-13-13-24Q-17-35-7-29Q-10-44 0-49Q10-44 7-29Q17-35 13-24Q5-13 14-15C19-6 4-9 0 0Z"/></defs><path d="M6 73Q58 64 99 29M53 59L50 36M73 48L103 52" fill="none" stroke="currentColor" stroke-width="2"/><use href="#blade" transform="translate(83 42) rotate(50)"/><use href="#blade" transform="translate(52 51) rotate(-21) scale(.94)" opacity=".65"/><use href="#blade" transform="translate(87 50) rotate(104) scale(.85)" opacity=".44"/></svg></div>
+<div id="groups"><div class="card" data-page="0"><div class="ct">Startup</div>
     <div class="row">
       <div class="meta"><b>Homepage</b><span>Opened by the Home button and on startup.</span></div>
       <input type="text" id="homepage" spellcheck="false" autocomplete="off">
@@ -137,35 +150,14 @@
       <div class="meta"><b>Restore session</b><span>Reopen your tabs when the browser starts.</span></div>
       <label class="sw"><input type="checkbox" data-kind="general" data-key="restoreSession"><i></i></label>
     </div>
+</div>
+<div class="card" data-page="0"><div class="ct">Default search</div>
     <div class="row">
-      <div class="meta"><b>Automatic updates</b><span>Check a small version feed every few hours. When a newer Oak Browser is found, the ☰ menu offers it — downloads always pass the usual confirmation and the Defender scan. Nothing installs silently.</span></div>
-      <label class="sw"><input type="checkbox" data-kind="general" data-key="autoUpdate"><i></i></label>
+      <div class="meta"><b>Search engine</b><span>Used by the address bar and homepage.</span></div>
+      <select id="engine"></select>
     </div>
-    <div class="row">
-      <div class="meta"><b>Update feed</b><span>Oak checks GitHub Releases for Windows updates. You can also enter a custom JSON feed with version, url and notes.</span></div>
-      <input type="text" id="updateUrl" spellcheck="false" autocomplete="off">
-    </div>
-  </div>
-
-  <!-- ============ Performance ============ -->
-  <div class="card">
-    <div class="ct">Performance</div>
-    <div class="row">
-      <div class="meta"><b>Sleeping tabs</b><span>Inactive tabs fall asleep to free memory and wake instantly when you click them.</span></div>
-      <label class="sw"><input type="checkbox" data-kind="general" data-key="sleepingTabs"><i></i></label>
-    </div>
-    <div class="row">
-      <div class="meta"><b>Fall asleep after</b><span>How long a background tab stays awake before it sleeps.</span></div>
-      <div class="ctlgrp"><input type="number" id="sleepMinutes" min="1" max="720" step="1"><span class="chev" style="font-size:13px">min</span></div>
-    </div>
-    <div class="row">
-      <div class="meta"><b>Lightweight mode</b><span>For older PCs: tabs sleep after 2 minutes, and the background image and glow effects are turned off.</span></div>
-      <label class="sw"><input type="checkbox" data-kind="general" data-key="lightweight"><i></i></label>
-    </div>
-  </div>
-
-  <!-- ============ Start page widgets ============ -->
-  <div class="card">
+</div>
+  <div class="card" data-page="0">
     <div class="ct">Start page widgets</div>
     <p class="carddesc">Shortcuts shown under the search box — edit them right on the Start page with
     <b>✎ Edit tiles</b>, or here: one per line, as <code>Name | URL</code>.
@@ -175,9 +167,25 @@
         placeholder="YouTube | https://www.youtube.com&#10;Reddit | https://www.reddit.com&#10;Wikipedia | https://www.wikipedia.org"></textarea>
     </div>
   </div>
-
-  <!-- ============ Privacy ============ -->
-  <div class="card">
+  <div class="card" data-page="1">
+    <div class="ct">Appearance</div>
+    <div class="row">
+      <div class="meta"><b>Color mode</b><span>Dark or light, across the whole browser.</span></div>
+      <div class="dotrow" id="backgrounds"></div>
+    </div>
+    <div class="row">
+      <div class="meta"><b>Background image</b><span>Choose a picture from this PC for the Start page and Settings. Stored locally in <code>%APPDATA%\Oak Browser\wallpaper</code>.</span></div>
+      <div class="ctlgrp">
+        <button class="mini" id="btnWallpaper">Choose…</button>
+        <button class="mini" id="btnWallClear">Clear</button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="meta"><b>Accent color</b><span>Tints the shield, highlights and buttons.</span></div>
+      <div class="dotrow" id="themes"></div>
+    </div>
+  </div>
+  <div class="card" data-page="2">
     <div class="ct">Privacy</div>
     <div class="row">
       <div class="meta"><b>Ad blocking</b><span>Blocks advertisements and annoyances.</span></div>
@@ -196,10 +204,7 @@
       <label class="sw"><input type="checkbox" data-kind="general" data-key="clearHistoryOnExit"><i></i></label>
     </div>
   </div>
-
-  <!-- ============ Threat protection ============ -->
-  <div class="card">
-    <div class="ct">Threat protection</div>
+<div class="card" data-page="2"><div class="ct">Threat protection</div>
     <div class="row">
       <div class="meta"><b>Virus & threat sites</b><span>Malware, phishing and cryptojacking hosts get a red block page; every download is scanned with Microsoft Defender.</span></div>
       <label class="sw"><input type="checkbox" data-kind="protection" data-key="threats"><i></i></label>
@@ -212,14 +217,8 @@
       <div class="meta"><b>Third-party cookies</b><span>Never sent to, or planted by, other sites — your logins stay untouched.</span></div>
       <label class="sw"><input type="checkbox" data-kind="protection" data-key="cookies"><i></i></label>
     </div>
-    <div class="row">
-      <div class="meta"><b>Ask before downloading</b><span>Every download asks first, then is scanned with Defender.</span></div>
-      <label class="sw"><input type="checkbox" data-kind="protection" data-key="confirmdl"><i></i></label>
-    </div>
-  </div>
-
-  <!-- ============ Filter lists ============ -->
-  <div class="card">
+</div>
+  <div class="card" data-page="2">
     <div class="ct">Filter lists</div>
     <p class="carddesc">Built-in lists ship with the browser. Add domain lists or hosts files to
     <code>%APPDATA%\Oak Browser\blocklists</code> (a filename containing <code>track</code> or <code>threat</code>
@@ -237,9 +236,28 @@
       <span class="chev">›</span>
     </div>
   </div>
-
-  <!-- ============ Download scanning ============ -->
-  <div class="card">
+  <div class="card" data-page="3">
+    <div class="ct">Performance</div>
+    <div class="row">
+      <div class="meta"><b>Sleeping tabs</b><span>Inactive tabs fall asleep to free memory and wake instantly when you click them.</span></div>
+      <label class="sw"><input type="checkbox" data-kind="general" data-key="sleepingTabs"><i></i></label>
+    </div>
+    <div class="row">
+      <div class="meta"><b>Fall asleep after</b><span>How long a background tab stays awake before it sleeps.</span></div>
+      <div class="ctlgrp"><input type="number" id="sleepMinutes" min="1" max="720" step="1"><span class="chev" style="font-size:13px">min</span></div>
+    </div>
+    <div class="row">
+      <div class="meta"><b>Lightweight mode</b><span>For older PCs: tabs sleep after 2 minutes, and the background image is turned off.</span></div>
+      <label class="sw"><input type="checkbox" data-kind="general" data-key="lightweight"><i></i></label>
+    </div>
+  </div>
+<div class="card" data-page="4"><div class="ct">File downloads</div>
+    <div class="row">
+      <div class="meta"><b>Ask before downloading</b><span>Every download asks first, then is scanned with Defender.</span></div>
+      <label class="sw"><input type="checkbox" data-kind="protection" data-key="confirmdl"><i></i></label>
+    </div>
+</div>
+  <div class="card" data-page="4">
     <div class="ct">Download scanning</div>
     <div class="row">
       <div class="meta"><b>Scan downloads with VirusTotal</b><span>Checks each download's SHA-256 fingerprint against ~70 antivirus engines. 2+ detections delete the file and block the site it came from. Uses your own free API key from virustotal.com — only the fingerprint ever leaves this machine.</span></div>
@@ -258,49 +276,34 @@
     </div>
     <p class="hint" id="vtstatus"></p>
   </div>
-
-  <!-- ============ Appearance ============ -->
-  <div class="card">
-    <div class="ct">Appearance</div>
+<div class="card" data-page="5"><div class="ct">Browser updates</div>
     <div class="row">
-      <div class="meta"><b>Background</b><span>Dark or light, across the whole browser.</span></div>
-      <div class="dotrow" id="backgrounds"></div>
-    </div>
-    <div class="row">
-      <div class="meta"><b>Background glow</b><span>The soft accent light at the top of the Start page and Settings.</span></div>
-      <label class="sw"><input type="checkbox" data-kind="protection" data-key="glow"><i></i></label>
-    </div>
-    <div class="row">
-      <div class="meta"><b>Background image</b><span>Pick from the library below — Space, Solar System, Nature and Oak Browser — or choose any picture from this PC. Stored locally in <code>%APPDATA%\Oak Browser\wallpaper</code>.</span></div>
+      <div class="meta"><b>Oak Browser updates</b><span id="updateStatus" role="status" aria-live="polite">Check for the latest release.</span></div>
       <div class="ctlgrp">
-        <button class="mini" id="btnWallpaper">Choose…</button>
-        <button class="mini" id="btnWallClear">Clear</button>
+        <button class="mini" id="checkUpdate"><svg id="updateSpinner" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg><span>Check for updates</span></button>
+        <button class="mini" id="installUpdate" hidden>Update and restart</button>
       </div>
     </div>
-    <div class="walltabs" id="walltabs"></div>
-    <div class="wallgrid" id="wallgrid"></div>
-    <p class="hint" id="wallhint">Click a picture to set it as the background behind the Start page and Settings.</p>
     <div class="row">
-      <div class="meta"><b>Accent color</b><span>Tints the shield, highlights and buttons.</span></div>
-      <div class="dotrow" id="themes"></div>
+      <div class="meta"><b>Automatic updates</b><span>Check every six hours. When Downloads turns green, choose the update to restart your installed browser.</span></div>
+      <label class="sw"><input type="checkbox" data-kind="general" data-key="autoUpdate"><i></i></label>
     </div>
-  </div>
-
-  <!-- ============ About ============ -->
-  <div class="card">
+    <div class="row">
+      <div class="meta"><b>Update feed</b><span>Installed copies use GitHub Releases. Custom JSON feeds offer manual downloads only.</span></div>
+      <input type="text" id="updateUrl" spellcheck="false" autocomplete="off">
+    </div>
+</div>
+  <div class="card" data-page="6">
     <div class="ct">About</div>
     <div class="row">
-      <div class="meta"><b>Oak Browser 0.4.1 Early Access</b><span>Private, protection-first browsing on the Edge WebView2 engine. Built with OpenCode.</span></div>
+      <div class="meta"><b>Oak Browser 0.5.5 Early Access</b><span>Private, protection-first browsing on the Edge WebView2 engine. Built with OpenCode.</span></div>
     </div>
     <div class="row">
       <div class="meta"><b>Blocked this session</b><span>Requests are screened by Oak Browser’s local blocklists.</span></div>
       <b id="totalBlocked" style="color:var(--accent-ink);font-size:15px">0</b>
     </div>
-  </div>
-
-  <footer>Settings are saved to <code>%APPDATA%\Oak Browser\settings.json</code></footer>
-</div>
-
+  </div></div><button id="reset" hidden>Clear search</button>
+</main></div>
 <script>
   const THEMES = [
     { name: 'Oak Green', hex: '#7AA84A' },
@@ -366,79 +369,6 @@
   document.getElementById('btnWallpaper').addEventListener('click', () => { try { bridge().PickWallpaper(); } catch(e){} });
   document.getElementById('btnWallClear').addEventListener('click', () => { try { bridge().ClearWallpaper(); } catch(e){} });
 
-  /* ---- Wallpaper library ---- */
-  const WALL_HOST = 'http://oakbb.user/';
-  const HINT_DEFAULT = 'Click a picture to set it as the background behind the Start page and Settings.';
-  const wallTabs = document.getElementById('walltabs');
-  const wallGrid = document.getElementById('wallgrid');
-  const wallHint = document.getElementById('wallhint');
-  let wallFiles = {};     // section id → [relative paths, e.g. "space/nebula.jpg"]
-  let wallActive = 'space';
-  let wallCurrent = '';   // relative path of the applied wallpaper (kept in sync via GetTheme)
-
-  const wallTitle = (rel) => rel.split('/').pop().replace(/\.[a-z0-9]+$/i, '')
-    .replace(/[-_]+/g, ' ').trim();
-
-  async function loadWallpapers(){
-    try{
-      const sections = JSON.parse(await bridge().GetWallpapers());
-      wallTabs.innerHTML = '';
-      for (const s of sections){
-        wallFiles[s.id] = s.files || [];
-        const tab = document.createElement('button');
-        tab.className = 'walltab' + (s.id === wallActive ? ' sel' : '');
-        tab.textContent = s.title;
-        tab.addEventListener('click', () => { wallActive = s.id; loadWallpapers(); });
-        wallTabs.appendChild(tab);
-      }
-      renderWallGrid();
-    }catch(e){}
-  }
-
-  function renderWallGrid(){
-    wallGrid.innerHTML = '';
-    const files = wallFiles[wallActive] || [];
-    if (!files.length){
-      const p = document.createElement('p');
-      p.className = 'wallempty';
-      p.textContent = 'No pictures in this section yet.';
-      wallGrid.appendChild(p);
-    }
-    for (const rel of files){
-      const fig = document.createElement('div');
-      fig.className = 'wallthumb' + (rel === wallCurrent ? ' sel' : '');
-      fig.dataset.rel = rel;
-      fig.title = 'Set as background image';
-      const img = document.createElement('img');
-      img.src = WALL_HOST + encodeURI(rel);
-      img.loading = 'lazy';
-      img.alt = wallTitle(rel);
-      const name = document.createElement('span');
-      name.className = 'wallname';
-      name.textContent = wallTitle(rel);
-      const tick = document.createElement('span');
-      tick.className = 'tick';
-      tick.textContent = '✓';
-      fig.append(img, name, tick);
-      fig.addEventListener('click', () => {
-        try{
-          bridge().SetWallpaper(rel);
-          wallCurrent = rel;
-          markWallSelection();
-        }catch(e){}
-      });
-      wallGrid.appendChild(fig);
-    }
-  }
-
-  function markWallSelection(){
-    for (const el of wallGrid.children) el.classList.toggle('sel', el.dataset?.rel === wallCurrent);
-    const inLibrary = Object.values(wallFiles).flat().includes(wallCurrent);
-    wallHint.textContent = wallCurrent && !inLibrary
-      ? 'A custom picture from your PC is in use — pick one below to replace it.'
-      : HINT_DEFAULT;
-  }
-
   /* ---- Toggles ---- */
   function updateSleepSetting(){
     const sleeping = document.querySelector('input[data-key="sleepingTabs"]').checked;
@@ -467,6 +397,11 @@
      switching away always asks first; declining snaps the choice back. ---- */
   const engineSel = document.getElementById('engine');
   let engineLoaded = 'duckduckgo';
+  window.chrome?.webview?.addEventListener('message', async e => {
+    if (e.data !== 'oak-search-changed') return;
+    const settings = JSON.parse(await bridge().GetGeneral());
+    engineSel.value = engineLoaded = settings.searchEngine || 'duckduckgo';
+  });
   engineSel.addEventListener('change', () => {
     const id = engineSel.value;
     if (id === engineLoaded) return;
@@ -577,9 +512,6 @@
         r.setProperty('--ctl', '#0f0f14');  r.setProperty('--ctl-line', '#2c2c34');
         r.setProperty('--ink', '#ececf1');  r.setProperty('--dim', '#8f8f9b');
       }
-      // Background layers, bottom → top: wallpaper + scrim on a fixed
-      // body::before viewport layer, then the accent glow on body::after.
-      // (background-attachment:fixed clipped at fractional DPI zoom.)
       if (t.wallpaper) {
         const scrim = t.background === 'White' ? 'rgba(246,246,249,.62)' : 'rgba(11,11,16,.60)';
         r.setProperty('--wall', `linear-gradient(${scrim}, ${scrim}), url("${t.wallpaper}")`);
@@ -587,14 +519,8 @@
       } else {
         document.body.classList.remove('haswall');
       }
-      r.setProperty('--glowc', t.accent + (t.background === 'White' ? '14' : '1c'));
-      document.body.classList.toggle('glowbg', !!t.glow);
       for (const chip of grid.children) chip.classList.toggle('sel', chip.dataset.name === t.name);
       for (const chip of bgGrid.children) chip.classList.toggle('sel', chip.dataset.name === t.background);
-      // Keep the wallpaper library's ✓ in step with the applied background.
-      const rel = typeof t.wallpaper === 'string' && t.wallpaper.startsWith(WALL_HOST)
-        ? decodeURI(t.wallpaper.slice(WALL_HOST.length)) : '';
-      if (rel !== wallCurrent){ wallCurrent = rel; markWallSelection(); }
     }catch(e){}
   }
 
@@ -608,7 +534,99 @@
 
   setInterval(syncTheme, 700);
   setInterval(syncStats, 2000);
-  syncTheme(); loadProtections(); loadGeneral(); syncStats(); loadVt(); loadWallpapers();
+  syncTheme(); loadProtections(); loadGeneral(); syncStats(); loadVt();
+</script>
+<script>
+(()=>{
+ const pages=[
+ ['Home and startup','Choose where Oak starts and how you search.','M3 11 12 3l9 8v10h-6v-7H9v7H3Z'],
+ ['Appearance','Personalize the browser and Start page.','M12 3a9 9 0 1 0 0 18c5 0-2-7 5-7 7 0 4-11-5-11ZM7 11h1m2-4h1m4 1h1'],
+ ['Privacy and security','Manage browsing history, trackers and site protection.','M12 2 3 6v5q0 7 9 11 9-4 9-11V6ZM8 12l3 3 5-6'],
+ ['Performance','Manage how background tabs use memory.','M3 18a10 10 0 1 1 18 0ZM12 15l5-6'],
+ ['Downloads','Choose when to ask permission and scan files.','M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5'],
+ ['Updates','Manage automatic checks and the release feed.','M20 10a8 8 0 1 0-1 7M20 4v6h-6'],
+ ['About Oak','Browser version and protection activity.','M12 3a9 9 0 1 0 .01 0M12 11v6m0-10v1']
+ ];
+ const q=document.querySelector('#find'), nav=document.querySelector('nav'), reset=document.querySelector('#reset');
+ const cards=[...document.querySelectorAll('#groups .card')];
+ let active=location.hash==="#updates"?5:0;
+ pages.forEach(([name,,path],i)=>{
+  const b=document.createElement('button');
+  b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
+  b.append(name);nav.append(b);
+  b.onclick=()=>{active=i;q.value='';render();window.scrollTo(0,0)};
+ });
+ for(const row of document.querySelectorAll('.row')){
+  const name=row.querySelector('.meta b')?.textContent||'Start page shortcuts';
+  row.querySelector('input,select,textarea')?.setAttribute('aria-label',name);
+ }
+ function render(){
+  const terms=q.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const search=terms.length>0;
+  let hits=0;
+  [...nav.children].forEach((b,i)=>{if(!search&&active===i)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+  cards.forEach(card=>{
+   const i=Number(card.dataset.page);
+   const common=pages[i][0]+' '+card.querySelector('.ct').textContent+' '+(card.querySelector('.carddesc')?.textContent||'');
+   let count=0;
+   for(const row of card.querySelectorAll('.row')){
+    const text=(common+' '+(row.querySelector('.meta')?.textContent||'')).toLowerCase();
+    row.hidden=search&&!terms.every(t=>text.includes(t));
+    if(!row.hidden)count++;
+   }
+   card.hidden=search?!count:i!==active;
+   if(!card.hidden)hits+=count;
+  });
+  reset.hidden=!search;
+  document.querySelector('h2').textContent=search?'Search results':pages[active][0];
+  document.querySelector('#summary').textContent=search?(hits?hits+' matching '+(hits===1?'setting':'settings'):'No matches. Try “tabs” or “history”.'):pages[active][1];
+ }
+ reset.onclick=()=>{q.value='';render();q.focus()};
+ q.oninput=render;
+ document.addEventListener('keydown',e=>{
+  if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();q.focus();q.select()}
+  if(e.key==='Escape'&&q.value){reset.click()}
+ });
+ for(const el of document.querySelectorAll('.action,#themes>.dot,.bgchip')){
+  el.tabIndex=0;el.setAttribute('role','button');
+  if(el.title)el.setAttribute('aria-label',el.title);
+  el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}};
+ }
+ render();
+})();
+</script>
+<script>
+(()=>{
+ const button=document.querySelector('#checkUpdate'), install=document.querySelector('#installUpdate'), status=document.querySelector('#updateStatus');
+ let running=false, seenChecking=false, polls=0;
+ function display(s){
+   const checking=s.state==='checking';
+   button.classList.toggle('checking',checking);button.disabled=checking;
+   button.querySelector('span').textContent=checking?'Checking…':'Check for updates';
+   install.hidden=s.state!=='available';
+   status.textContent=checking?'Checking for updates…':s.state==='available'?'Oak Browser '+s.version+' is available.':s.message||'Check for the latest release.';
+ }
+ async function poll(){
+   if(!running)return;
+   try{
+     const s=JSON.parse(await window.chrome.webview.hostObjects.OakBridge.GetUpdateStatus());
+     if(s.state==='checking')seenChecking=true;
+     if(seenChecking||++polls>2){display(s);if(s.state!=='checking'){running=false;return}}
+   }catch{if(polls++>40){running=false;display({state:'error',message:'Update service unavailable.'});return}}
+   setTimeout(poll,300);
+ }
+ async function check(){
+   if(running)return;
+   running=true;seenChecking=false;polls=0;display({state:'checking'});
+   try{await window.chrome.webview.hostObjects.OakBridge.CheckUpdates();poll()}
+   catch{running=false;display({state:'error',message:'Update service unavailable.'})}
+ }
+ button.onclick=check;
+ install.onclick=async()=>{try{await window.chrome.webview.hostObjects.OakBridge.InstallUpdate()}catch{status.textContent='Could not start the update.'}};
+ if(location.hash==='#updates')check();
+})();
 </script>
 </body>
 </html>
+
+

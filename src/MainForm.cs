@@ -24,6 +24,7 @@ public sealed class MainForm : Form
     private BrowserTab? _warm;      // preloaded next tab: engine ready, start page rendered off-screen
     private bool _warmReady;
     private CoreWebView2Environment? _env;
+    private readonly Task<CoreWebView2Environment> _startupEnvironment;
     private SecurityDialog? _security;
 
     // UI
@@ -37,8 +38,9 @@ public sealed class MainForm : Form
     private readonly ShieldButton _shield = new();
     private readonly GlyphButton _btnDownloads = new();
     private readonly GlyphButton _btnBookmarks = new();
-    private readonly GlyphButton _btnScreenshot = new();
-    private readonly GlyphButton _btnSplit = new();
+    private readonly EngineButton _engineButton = new();
+    private readonly Button _bookmarkStar = new();
+    private bool _pageBookmarked;
     private readonly ContextMenuStrip _menu = new();
     private readonly ToolTip _tips = new() { InitialDelay = 400 };
 
@@ -59,6 +61,8 @@ public sealed class MainForm : Form
     private ToolStripMenuItem? _checkUpdatesItem;
     private ToolStripMenuItem? _updateItem;
     private UpdateChecker.UpdateInfo? _pendingUpdate;
+    private bool _installingUpdate;
+    private int _updateCheckId;
 
     /// <summary>
     /// The pane the omnibox and nav buttons act on — with split view, the side
@@ -70,8 +74,8 @@ public sealed class MainForm : Form
     {
         var boot = System.Diagnostics.Stopwatch.StartNew();
         Ui.Init(DeviceDpi);
+        _startupEnvironment = CreateStartupEnvironmentAsync();
         _bridge = new HomeBridge(this);
-        SeedWallpapers();
 
         // Sleeping tabs: a background sweep suspends inactive tabs to free memory.
         _sleepTimer.Tick += (_, _) => _ = SweepSleepAsync();
@@ -129,18 +133,18 @@ public sealed class MainForm : Form
 
         // Tab strip — doubles as the custom title bar ------------------------
         _tabStrip.Dock = DockStyle.Top;
-        _tabStrip.Height = Ui.S(40);
+        _tabStrip.Height = Ui.S(48);
         _tabStrip.BackColor = Theme.Bg;
         _bgControls.Add(_tabStrip);
         _bgControls.Add(this);
 
         _btnNewTab.Glyph = "＋";
         _btnNewTab.FontFamily = "Segoe UI";
-        _btnNewTab.GlyphSize = 11f;
+        _btnNewTab.GlyphSize = 12f;
         _btnNewTab.Glass = true; // strip button — frosted over the Mica backdrop
-        _btnNewTab.Size = new Size(Ui.S(30), Ui.S(28));
+        _btnNewTab.Size = new Size(Ui.S(32), Ui.S(32));
         _btnNewTab.ForeColor = Theme.TextDim;
-        _btnNewTab.Margin = new Padding(2, Ui.S(6), 2, 0);
+        _btnNewTab.Margin = new Padding(2, Ui.S(8), 2, 0);
         _btnNewTab.Click += (_, _) => NewTab();
         _glyphButtons.Add(_btnNewTab);
 
@@ -175,7 +179,7 @@ public sealed class MainForm : Form
         _toolbar.Height = Ui.S(46);
         _toolbar.BackColor = Theme.Bg;
 
-        var toolTable = new CaptionTable { Dock = DockStyle.Fill, BackColor = Theme.Bg, ColumnCount = 3, RowCount = 1, Padding = new Padding(Ui.S(6), Ui.S(6), Ui.S(6), Ui.S(6)) };
+        var toolTable = new CaptionTable { Dock = DockStyle.Fill, BackColor = Theme.Bg, ColumnCount = 3, RowCount = 1, Padding = new Padding(Ui.S(5), Ui.S(5), Ui.S(5), Ui.S(5)) };
         toolTable.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         toolTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         toolTable.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -197,85 +201,90 @@ public sealed class MainForm : Form
         // Rounded omnibox: address/search box
         _omniPill.Dock = DockStyle.Fill;
         _omniPill.Capsule = false;
-        _omniPill.Radius = 10;
-        _omniPill.BackColor = Theme.Field;
+        _omniPill.Radius = 8;
+        _omniPill.BackColor = Theme.Bg2;
         _omniPill.BorderColor = Color.Transparent; // no outline — Firefox-style borderless urlbar
-        _omniPill.Margin = new Padding(8, 0, 8, 0);
-        _omniPill.Padding = new Padding(Ui.S(4), Ui.S(3), Ui.S(10), Ui.S(3));
+        _omniPill.Margin = Padding.Empty;
+        _omniPill.Padding = new Padding(Ui.S(4), Ui.S(3), Ui.S(4), Ui.S(3));
 
         _omnibox.Dock = DockStyle.Fill;
-        _omnibox.Font = new Font("Segoe UI", Ui.Sf(10.5f));
-        _omnibox.BackColor = Theme.Field;
+        _omnibox.Font = new Font("Segoe UI", 11f);
+        _omnibox.BackColor = Theme.Bg2;
         _omnibox.ForeColor = Theme.TextBright;
         _omnibox.BorderStyle = BorderStyle.None;
-        _omnibox.PlaceholderText = $"Search with {SearchEngines.Current.Name} or enter address";
+        RefreshSearchButton();
         _omnibox.KeyDown += OnOmniboxKeyDown;
         // Defer so the click's caret placement doesn't override us: clicking the
         // omnibox selects the whole address — typing instantly replaces it.
         _omnibox.GotFocus += (_, _) => BeginInvoke(() => _omnibox.SelectAll());
-        _omniPill.Controls.Add(_omnibox);
 
-        // The search engine is deliberately not pickable from the toolbar —
-        // the omnibox stays a plain address/search box, and the engine only
-        // changes in Settings.
+        var input = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg2 };
+        input.Controls.Add(_omnibox);
+        input.Resize += (_, _) => input.Padding = new Padding(Ui.S(6),
+            Math.Max(0, (input.Height - _omnibox.PreferredHeight) / 2), 0, 0);
+        _engineButton.Dock = DockStyle.Left;
+        _engineButton.Width = Ui.S(50);
+        _engineButton.Click += (_, _) => ShowEngineMenu();
+        _bookmarkStar.Dock = DockStyle.Right;
+        _bookmarkStar.Width = Ui.S(32);
+        _bookmarkStar.FlatStyle = FlatStyle.Flat;
+        _bookmarkStar.FlatAppearance.BorderSize = 0;
+        _bookmarkStar.Paint += PaintBookmarkStar;
+        _bookmarkStar.Cursor = Cursors.Hand;
+        _bookmarkStar.Click += (_, _) =>
+        {
+            var web = TargetWeb;
+            if (CanBookmark(web)) SaveBookmark(web);
+            else if (web?.Source is { } uri && IsBookmarkable(uri) &&
+                     AppSettings.State.Bookmarks?.FirstOrDefault(b => b?.Url == uri.AbsoluteUri) is { } bookmark)
+                RemoveBookmark(bookmark);
+        };
+        _omniPill.Controls.Add(input);
+        _omniPill.Controls.Add(_bookmarkStar);
+        _omniPill.Controls.Add(_engineButton);
+        _omnibox.Enter += (_, _) => { _omniPill.Highlight = true; _omniPill.Invalidate(); };
+        _omnibox.Leave += (_, _) => { _omniPill.Highlight = false; _omniPill.Invalidate(); };
 
         var omniWrap = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg, Margin = Padding.Empty };
         omniWrap.Controls.Add(_omniPill);
+        omniWrap.SizeChanged += (_, _) => {
+            int width = toolTable.ClientSize.Width;
+            int inset = Math.Min(width / 8, (width - Ui.S(480)) / 2);
+            omniWrap.Padding = new Padding(Math.Max(Ui.S(6), inset - omniWrap.Left), 0,
+                Math.Max(Ui.S(6), inset - (width - omniWrap.Right)), 0);
+        };
         _bgControls.Add(omniWrap);
 
         // Right cluster: downloads · shield · menu — LibreWolf toolbar style.
         _btnDownloads.DrawDownloadIcon = true;
-        _btnDownloads.Size = new Size(Ui.S(36), Ui.S(34));
-        _btnDownloads.Margin = new Padding(2, 0, 2, 0);
+        _btnDownloads.Size = new Size(Ui.S(34), Ui.S(36));
+        _btnDownloads.Margin = new Padding(Ui.S(2), 0, Ui.S(2), 0);
         _btnDownloads.Click += (_, _) => ShowDownloads();
         RefreshDownloadsButton();
         _glyphButtons.Add(_btnDownloads);
 
         // Bookmarks menu for the current Windows profile.
         _btnBookmarks.Glyph = "\uE8F1"; // Library (book) glyph
-        _btnBookmarks.GlyphSize = 10f;
-        _btnBookmarks.Size = new Size(Ui.S(36), Ui.S(34));
-        _btnBookmarks.Margin = new Padding(2, 0, 2, 0);
+        _btnBookmarks.GlyphSize = 11f;
+        _btnBookmarks.Size = new Size(Ui.S(34), Ui.S(36));
+        _btnBookmarks.Margin = new Padding(Ui.S(2), 0, Ui.S(2), 0);
         _btnBookmarks.ForeColor = Theme.TextDim;
         _btnBookmarks.Click += (_, _) => ShowBookmarks();
         _tips.SetToolTip(_btnBookmarks, "Bookmarks");
         _glyphButtons.Add(_btnBookmarks);
 
-        // Screenshot — captures the current pane into Pictures\Oak Browser
-        // Screenshots and copies it to the clipboard.
-        _btnScreenshot.Glyph = "\uE722"; // Camera
-        _btnScreenshot.GlyphSize = 10f;
-        _btnScreenshot.Size = new Size(Ui.S(36), Ui.S(34));
-        _btnScreenshot.Margin = new Padding(2, 0, 2, 0);
-        _btnScreenshot.ForeColor = Theme.TextDim;
-        _btnScreenshot.Click += (_, _) => _ = TakeScreenshotAsync();
-        _tips.SetToolTip(_btnScreenshot, "Screenshot — saves the page and copies it (Ctrl+Shift+S)");
-        _glyphButtons.Add(_btnScreenshot);
-
-        // Split view — two panes side by side inside the current tab.
-        _btnSplit.Glyph = "\uE8A9"; // ViewAll — four panes
-        _btnSplit.GlyphSize = 10f;
-        _btnSplit.Size = new Size(Ui.S(36), Ui.S(34));
-        _btnSplit.Margin = new Padding(2, 0, 2, 0);
-        _btnSplit.ForeColor = Theme.TextDim;
-        _btnSplit.Click += (_, _) => ToggleSplitView();
-        _tips.SetToolTip(_btnSplit, "Split view — two sites side by side (Ctrl+Alt+S)");
-        _glyphButtons.Add(_btnSplit);
-
-        _shield.Dock = DockStyle.Right;
-        _shield.Width = Ui.S(26);
+        _shield.Size = new Size(Ui.S(34), Ui.S(36));
+        _shield.Margin = new Padding(Ui.S(2), 0, Ui.S(2), 0);
         _shield.Click += (_, _) => ShowSecurity();
         _tips.SetToolTip(_shield, "Security Center");
 
         var menuBtn = MakeNavButton("\uE700", "Menu");
-        menuBtn.Click += (_, _) => _menu.Show(menuBtn, new Point(0, menuBtn.Height + 2));
+        menuBtn.Click += (_, _) => ShowMainMenu(menuBtn);
 
         var rightFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, BackColor = Theme.Bg, Margin = Padding.Empty };
-        _omniPill.Controls.Add(_shield);
         rightFlow.Controls.Add(_btnDownloads);
         rightFlow.Controls.Add(_btnBookmarks);
-        rightFlow.Controls.Add(_btnScreenshot);
-        rightFlow.Controls.Add(_btnSplit);
+        rightFlow.Controls.Add(_shield);
         rightFlow.Controls.Add(menuBtn);
         UpdateShieldStatus(); // green/red from the saved protection state
         _bgControls.Add(rightFlow);
@@ -301,9 +310,9 @@ public sealed class MainForm : Form
         var b = new GlyphButton
         {
             Glyph = glyph,
-            GlyphSize = 10f,
-            Size = new Size(Ui.S(36), Ui.S(34)),
-            Margin = new Padding(2, 0, 2, 0),
+            GlyphSize = 11f,
+            Size = new Size(Ui.S(34), Ui.S(36)),
+            Margin = new Padding(Ui.S(2), 0, Ui.S(2), 0),
             ForeColor = Theme.TextDim
         };
         _glyphButtons.Add(b);
@@ -331,38 +340,157 @@ public sealed class MainForm : Form
             ? FormWindowState.Normal
             : FormWindowState.Maximized;
 
+    private sealed class BrowserMenuRenderer : ToolStripProfessionalRenderer
+    {
+        public BrowserMenuRenderer() : base(new DarkMenuColors()) {}
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            if (!e.Item.Enabled || !(e.Item.Selected || e.Item.Pressed)) return;
+            using var fill = new SolidBrush(Theme.Hover);
+            e.Graphics.FillRoundedRectangle(fill, new Rectangle(1,0,e.Item.Width-2,e.Item.Height),new Size(Ui.S(4),Ui.S(4)));
+        }
+        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+        {
+            using var pen = new Pen(Color.FromArgb(70,Theme.TextBright));
+            e.Graphics.DrawLine(pen,1,e.Item.Height/2,e.Item.Width-2,e.Item.Height/2);
+        }
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            var r=e.ArrowRectangle;
+            int x=(e.Item?.Width ?? r.Right)-Ui.S(20), y=(e.Item?.Height ?? r.Height)/2, d=Ui.S(5);
+            using var pen=new Pen(Theme.TextDim,Ui.Sf(1.25f));
+            var old=e.Graphics.SmoothingMode;
+            e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            e.Graphics.DrawLines(pen,new Point[]{new(x,y-d),new(x+d,y),new(x,y+d)});
+            e.Graphics.SmoothingMode=old;
+        }
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            if(e.Item is ToolStripMenuItem m && m.Enabled && e.Text!=m.Text && e.Text==m.ShortcutKeyDisplayString)
+                e.TextColor=Theme.TextDim;
+            var bounds=new Rectangle(Ui.S(9),0,e.Item.Width-Ui.S(20),e.Item.Height);
+            var right=e.Item is ToolStripMenuItem item && e.Text!=item.Text;
+            TextRenderer.DrawText(e.Graphics,e.Text,e.TextFont,bounds,e.Item.Enabled?e.TextColor:Theme.TextDim,
+                TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis|
+                (right?TextFormatFlags.Right:TextFormatFlags.Left));
+        }
+    }
+
     private void BuildMenu()
     {
-        _menu.Renderer = new DarkMenuRenderer();
+        _menu.Renderer = new BrowserMenuRenderer();
         _menu.BackColor = Theme.Panel;
         _menu.ShowImageMargin = false;
-
-        ToolStripMenuItem Mi(string text, Action onClick)
+        _menu.Font = new Font("Segoe UI",9.5f);
+        _menu.Padding = new Padding(1,Ui.S(6),1,Ui.S(6));
+        var size = new Size(Ui.S(260), Ui.S(33));
+        ToolStripMenuItem Mi(string text, Action? action=null, string keys="", ToolStripMenuItem? parent=null)
         {
-            var item = new ToolStripMenuItem(text) { ForeColor = Theme.TextBright };
-            item.Click += (_, _) => onClick();
-            _menu.Items.Add(item);
+            var item=new ToolStripMenuItem(text) {
+                AutoSize=false,Size=size, ForeColor=Theme.TextBright,
+                Padding=new Padding(Ui.S(7),0,Ui.S(7),0),ShortcutKeyDisplayString=keys
+            };
+            if(action!=null) item.Click+=(_,_)=>action();
+            (parent?.DropDownItems ?? _menu.Items).Add(item);
             return item;
         }
-
-        Mi("＋  New tab", () => NewTab());
-        Mi("⌂  Home", () => { try { TargetWeb?.CoreWebView2?.Navigate(ResolveHomepage()); } catch { } });
-        Mi("⚙  Settings", () => NewTab(SettingsUrl));
-        Mi("Security Center", ShowSecurity);
-        _menu.Items.Add(new ToolStripSeparator());
-        Mi("📷  Screenshot  (Ctrl+Shift+S)", () => _ = TakeScreenshotAsync());
-        Mi("⧉  Split view  (Ctrl+Alt+S)", ToggleSplitView);
-        Mi("Move to next display", MoveToNextDisplay);
-        _menu.Items.Add(new ToolStripSeparator());
-        _checkUpdatesItem = Mi("⬇  Check for updates", () => _ = RunUpdateCheckAsync(manual: true));
-        Mi("ℹ  About Oak Browser", () => MessageBox.Show(this,
-            $"Oak Browser {UpdateChecker.ReleaseLabel}\n\nPrivate, protection-first browsing on the Edge WebView2 engine.\n\nBuilt with OpenCode.\n\nAds (46,000+ domains), malware & phishing (149,000+ hosts) and\ntrackers are blocked locally — in-page ad slots are hidden and\npopups without a user gesture are killed. Third-party cookies never\nleave your machine, downloads ask first and are scanned with Defender.\n\nAlso on board: automatic update checks, split-screen browsing, a\nbuilt-in screenshot tool — and oak leaves when Oak opens.",
-            "About Oak Browser", MessageBoxButtons.OK, MessageBoxIcon.Information));
-        _menu.Items.Add(new ToolStripSeparator());
-        Mi("✕  Exit", Close);
-
-        foreach (ToolStripItem item in _menu.Items) item.ForeColor = Theme.TextBright;
+        ToolStripMenuItem Sub(string name)
+        {
+            var group=Mi(name);
+            var drop=new ToolStripDropDownMenu {ShowImageMargin=false,Renderer=_menu.Renderer,Font=_menu.Font,BackColor=Theme.Panel};
+            group.DropDown=drop;
+            drop.Opening+=(_,_)=>{
+                drop.BackColor=Theme.Panel;
+                foreach(ToolStripItem entry in drop.Items) entry.ForeColor=Theme.TextBright;
+            };
+            return group;
+        }
+        void Divider()=>_menu.Items.Add(new ToolStripSeparator());
+        Mi("New Tab",()=>NewTab(),"Ctrl+T");
+        Mi("Home",()=>TargetWeb?.CoreWebView2?.Navigate(ResolveHomepage()));
+        Mi("Reopen Closed Tab",ReopenClosedTab,"Ctrl+Shift+T");
+        Divider();
+        var bookmarks=Sub("Bookmarks");
+        var history=Sub("History");
+        void Link(ToolStripMenuItem parent,string title,string url)
+        {
+            if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||!IsBookmarkable(uri)) return;
+            var label=string.IsNullOrWhiteSpace(title)?uri.Host:title;
+            while(label.Length>2 && TextRenderer.MeasureText(label,_menu.Font).Width>Ui.S(213))
+                label=label[..^2]+"…";
+            Mi(label.Replace("&","&&"),()=>NewTab(uri.AbsoluteUri),"",parent).ToolTipText=uri.AbsoluteUri;
+        }
+        void ResetGroup(ToolStripMenuItem group)
+        {
+            foreach(var child in group.DropDownItems.Cast<ToolStripItem>().ToArray()) { group.DropDownItems.Remove(child); child.Dispose(); }
+        }
+        Mi("Downloads",ShowDownloads,"Ctrl+J");
+        Mi("Security Center",ShowSecurity);
+        Divider();
+        var print=Mi("Print…",()=>TargetWeb?.CoreWebView2?.ShowPrintUI(),"Ctrl+P");
+        var zoomSize=new Size(Ui.S(236),size.Height);
+        var zoom=new FlowLayoutPanel { Size=zoomSize,WrapContents=false,Margin=Padding.Empty,Padding=Padding.Empty };
+        var caption=new Label {Text="Zoom",TextAlign=ContentAlignment.MiddleLeft,Size=new Size(Ui.S(108),size.Height),
+            Margin=Padding.Empty,Padding=new Padding(Ui.S(1),0,0,0),Font=_menu.Font};
+        zoom.Controls.Add(caption);
+        Button ZoomButton(string text,string description,int width)
+        {
+            var button=new Button {Text=text,AccessibleName=description,FlatStyle=FlatStyle.Flat,Font=_menu.Font,
+                Margin=new Padding(0,Ui.S(2),0,0),Size=new Size(Ui.S(width),Ui.S(29)),TabStop=true};
+            button.FlatAppearance.BorderSize=0;
+            button.UseVisualStyleBackColor=false;
+            zoom.Controls.Add(button);
+            return button;
+        }
+        var minus=ZoomButton("−","Zoom out",30);
+        var percent=ZoomButton("100%","Reset zoom",68);
+        var plus=ZoomButton("+","Zoom in",30);
+        void ChangeZoom(int? delta)
+        {
+            if(TargetWeb is not {IsDisposed:false,CoreWebView2:not null} view) return;
+            if(delta.HasValue) view.ZoomFactor=delta==0?1:Math.Clamp(Math.Round(view.ZoomFactor+delta.Value/10d,2),.25,5);
+            percent.Text=$"{view.ZoomFactor:P0}".Replace(" ","");
+            minus.Enabled=view.ZoomFactor>.25;
+            plus.Enabled=view.ZoomFactor<5;
+        }
+        minus.Click+=(_,_)=>ChangeZoom(-1);
+        plus.Click+=(_,_)=>ChangeZoom(1);
+        percent.Click+=(_,_)=>ChangeZoom(0);
+        _menu.Items.Add(new ToolStripControlHost(zoom){AutoSize=false,Size=zoomSize,Margin=Padding.Empty,Padding=Padding.Empty});
+        Divider();
+        Mi("Settings",()=>NewTab(SettingsUrl));
+        var tools=Sub("More Tools");
+        Mi("Screenshot",()=>_ = TakeScreenshotAsync(),"Ctrl+Shift+S",tools);
+        Mi("Split View",ToggleSplitView,"Ctrl+Alt+S",tools);
+        Mi("Move to Next Display",MoveToNextDisplay,"",tools);
+        _checkUpdatesItem=Mi("Check for Updates",()=>NewTab(SettingsUrl+"#updates"));
+        var help=Sub("Help");
+        Mi("Report a Bug",()=>NewTab(BugReportUrl),"",help);
+        Mi("About Oak Browser",()=>MessageBox.Show(this,
+            $"Oak Browser {UpdateChecker.ReleaseLabel}\n\nPrivate, protection-first browsing on the Edge WebView2 engine.",
+            "About Oak Browser",MessageBoxButtons.OK,MessageBoxIcon.Information),"",help);
+        Divider();
+        Mi("Exit",Close,"Ctrl+Shift+Q");
+        _menu.Opening+=(_,_)=>{
+            _menu.Items[2].Enabled=_closedTabs.Count>0;
+            print.Enabled=minus.Enabled=plus.Enabled=percent.Enabled=TargetWeb?.CoreWebView2!=null;
+            zoom.BackColor=Theme.Panel;
+            zoom.ForeColor=caption.ForeColor=minus.ForeColor=plus.ForeColor=percent.ForeColor=Theme.TextBright;
+            foreach(var b in zoom.Controls.OfType<Button>()) b.FlatAppearance.MouseOverBackColor=Theme.Hover;
+            ChangeZoom(null);
+            ResetGroup(bookmarks);
+            Mi("Bookmark This Page",()=>SaveBookmark(TargetWeb),"",bookmarks).Enabled=CanBookmark(TargetWeb);
+            Mi("Manage Bookmarks",ShowBookmarks,"",bookmarks);
+            if(AppSettings.State.Bookmarks is { } list)
+                foreach(var entry in list.Take(10)) if(entry!=null) Link(bookmarks,entry.Title,entry.Url);
+            ResetGroup(history);
+            Mi("Reopen Closed Tab",ReopenClosedTab,"Ctrl+Shift+T",history).Enabled=_closedTabs.Count>0;
+            foreach(var entry in _history.Recent()) Link(history,entry.Title,entry.Url);
+            if(history.DropDownItems.Count==1) Mi("No recent pages",null,"",history).Enabled=false;
+            if(_updateItem!=null){_updateItem.AutoSize=false;_updateItem.Size=size;_updateItem.ForeColor=Theme.Accent;}
+        };
     }
+
 
     // ------------------------------------------------- custom window chrome
 
@@ -480,21 +608,23 @@ public sealed class MainForm : Form
 
     // ------------------------------------------------------------- lifecycle
 
+    private static async Task<CoreWebView2Environment> CreateStartupEnvironmentAsync()
+    {
+        var userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Oak Browser", "WebView2");
+        Directory.CreateDirectory(userData);
+        return await CoreWebView2Environment.CreateAsync(userDataFolder: userData);
+    }
+
     protected override async void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
 
         try
         {
-            var userData = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Oak Browser", "WebView2");
-            Directory.CreateDirectory(userData);
-            // Keep the first navigation behind both startup dependencies.
-            var environment = CoreWebView2Environment.CreateAsync(userDataFolder: userData);
-            await Task.WhenAll(environment, _engine.WhenReady);
-            _env = await environment;
-            Program.Mark("startup ready (environment + blocklists)");
+            // Browser startup overlaps the toolbar layout and blocklist loading.
+            _env = await _startupEnvironment;
+            if (IsDisposed || Disposing) return;
         }
         catch (Exception ex)
         {
@@ -511,7 +641,21 @@ public sealed class MainForm : Form
         var restored = LoadSession();
         if (restored is { Count: > 0 })
         {
-            foreach (string u in restored) NewTab(u);
+            // Older session files stored only URLs. Keep that format and remember
+            // the selected position separately, so restoring never changes tab order.
+            int focus = restored.Count - 1;
+            try
+            {
+                if (File.Exists(SessionFilePath + ".active") &&
+                    int.TryParse(File.ReadAllText(SessionFilePath + ".active"), out int saved)
+                    && saved >= 0 && saved < restored.Count) focus = saved;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            _restoreReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            for (int i = 0; i < restored.Count; i++)
+                NewTab(restored[i], restorePosition: i == focus ? 0 : i + 1);
+            _ = ReleaseRestoredTabsAsync(_restoreReady);
         }
         else
         {
@@ -532,6 +676,7 @@ public sealed class MainForm : Form
 
     private void CloseTabQuiet(BrowserTab tab)
     {
+        _restoring.Remove(tab);
         _tabs.Remove(tab);
         _tabsFlow.Controls.Remove(tab.Header);
         _content.Controls.Remove(tab.HostPanel);
@@ -540,7 +685,17 @@ public sealed class MainForm : Form
 
     // ----------------------------------------------------------------- tabs
 
-    internal async void NewTab(string? url = null, BrowserTab? after = null)
+    private readonly Dictionary<BrowserTab, string> _restoring = new();
+    private TaskCompletionSource<bool>? _restoreReady;
+    private async Task ReleaseRestoredTabsAsync(TaskCompletionSource<bool> ready)
+    {
+        // Slow sites must not indefinitely hold up the rest of a session.
+        await Task.WhenAny(ready.Task, Task.Delay(1500));
+        ready.TrySetResult(true);
+        _restoreReady = null;
+    }
+
+    internal async void NewTab(string? url = null, BrowserTab? after = null, int restorePosition = -1)
     {
         if (_env is null) return;
 
@@ -595,6 +750,18 @@ public sealed class MainForm : Form
         if (!_content.Controls.Contains(tab.HostPanel))
             _content.Controls.Add(tab.HostPanel);
 
+        if (restorePosition >= 0 && url is not null)
+        {
+            _restoring[tab] = url;
+            if (Uri.TryCreate(url, UriKind.Absolute, out var saved)) tab.Header.Text = HostOf(saved);
+            if (restorePosition > 0 && _restoreReady is { } gate)
+            {
+                await gate.Task;
+                if (tab != _active) await Task.Delay(Math.Min(restorePosition - 1, 16) * 100);
+                if (!_tabs.Contains(tab) || tab.Web.IsDisposed) return;
+            }
+        }
+
         // The web engine can fail to start right after the app (or a previous
         // instance) closed — its background processes hold the profile folder
         // for a few seconds. Retry patiently before falling back to a fresh one.
@@ -646,9 +813,20 @@ public sealed class MainForm : Form
             if (!_tabs.Contains(tab)) return; // tab was closed while initializing
         }
 
-        // A preloaded tab already sits on the start page — navigate only when we
-        // were actually given a URL (middle-click, pop-up, session restore…).
-        if (!preloaded || url is not null)
+        // No web content may load before the protection lists are ready.
+        try { await _engine.WhenReady; }
+        catch (Exception ex)
+        {
+            Program.Log(ex);
+            if (!IsDisposed && _tabs.Contains(tab))
+            {
+                MessageBox.Show(this, "Could not load protection lists. Restart Oak to retry.", "Oak Browser");
+                Close();
+            }
+            return;
+        }
+        if (!_tabs.Contains(tab) || tab.Web.IsDisposed) return;
+        if (!preloaded || url is not null || ResolveHomepage() != HomeUrl || tab.Web.Source?.AbsoluteUri != HomeUrl)
         {
             if (tab.MainAdShieldReady is { } script) await script;
             if (!_tabs.Contains(tab) || tab.Web.IsDisposed) return;
@@ -656,9 +834,10 @@ public sealed class MainForm : Form
             catch (Exception ex) { Program.Log(ex); }
         }
         RelayoutTabs();
-        ActivateTab(tab);
+        if (restorePosition < 0 || tab == _active || (restorePosition == 0 && _active is null)) ActivateTab(tab);
 
-        WarmTab(); // have the next new tab ready before it is asked for
+        // A reused Start page has no new navigation event to schedule its replacement.
+        if (preloaded) WarmTab();
     }
 
     /// <summary>
@@ -669,7 +848,7 @@ public sealed class MainForm : Form
     /// </summary>
     private async void WarmTab()
     {
-        if (_env is null || _warm is not null) return;
+        if (_env is null || _warm is not null || IsDisposed || AppSettings.State.LightweightMode) return;
 
         var tab = new BrowserTab();
         _warm = tab;
@@ -701,14 +880,18 @@ public sealed class MainForm : Form
             if (tab.MainAdShieldReady is { } script) await script;
             if (_warm != tab || tab.Web.IsDisposed) { tab.Dispose(); return; }
 
-            try { tab.Web.Source = new Uri(SecurityEngine.StripTrackingParams(ResolveHomepage())); }
-            catch (Exception ex) { Program.Log(ex); }
+            // Never fetch a custom website just to prepare a spare tab.
+            if (ResolveHomepage() != HomeUrl) { _warmReady = true; return; }
 
             // Wait (bounded) for the start page to finish rendering.
             var shown = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             void OnShown(object? s, CoreWebView2NavigationCompletedEventArgs e) => shown.TrySetResult(true);
             tab.Web.NavigationCompleted += OnShown;
-            try { await Task.WhenAny(shown.Task, Task.Delay(8000)); }
+            try
+            {
+                tab.Web.Source = new Uri(HomeUrl);
+                await Task.WhenAny(shown.Task, Task.Delay(8000));
+            }
             finally { tab.Web.NavigationCompleted -= OnShown; }
 
             if (_warm == tab && !tab.Web.IsDisposed) _warmReady = true;
@@ -749,6 +932,7 @@ public sealed class MainForm : Form
         if (_active is { SplitView: false, SplitWeb: not null } previous && previous != tab)
             previous.CloseSplit();
         _active = tab;
+        if (_restoring.ContainsKey(tab) && tab.Web.CoreWebView2 is null) _restoreReady?.TrySetResult(true);
         tab.LastActiveUtc = DateTime.UtcNow;
         WakeTab(tab);
         foreach (var t in _tabs)
@@ -769,33 +953,44 @@ public sealed class MainForm : Form
     {
         if (!_tabs.Contains(tab)) return;
         var menu = CreatePopupMenu(this);
+        int ScaleMenu(int n) => LogicalToDeviceUnits(n);
+        var menuFont = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point);
+        menu.Font = menuFont;
+        menu.Disposed += (_, _) => menuFont.Dispose();
+        menu.Padding = new Padding(ScaleMenu(4), ScaleMenu(3), ScaleMenu(4), ScaleMenu(3));
+        void Divider() => menu.Items.Add(new ToolStripSeparator { Margin = new Padding(ScaleMenu(3), ScaleMenu(2), ScaleMenu(3), ScaleMenu(2)) });
         void Command(string label, Action action, bool enabled = true)
         {
             var item = new ToolStripMenuItem(label) { Enabled = enabled, ForeColor = Theme.TextBright };
+            item.AutoSize = false;
+            item.Size = new Size(Math.Max(ScaleMenu(188), TextRenderer.MeasureText(label, menuFont).Width + ScaleMenu(28)),
+                Math.Max(ScaleMenu(30), menuFont.Height + ScaleMenu(10)));
+            item.Padding = new Padding(ScaleMenu(7), 0, ScaleMenu(7), 0);
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
 
-        Command("New tab to the right", () => NewTab(after: tab));
-        Command(tab.SplitView ? "Close split view" : "Add split view", () =>
+        Command("Ne&w Tab to Right", () => NewTab(after: tab));
+        Command(tab.SplitView ? "Close Split View" : "Add Split View", () =>
         {
             if (tab != _active) ActivateTab(tab);
             ToggleSplitView();
         });
-        menu.Items.Add(new ToolStripSeparator());
-        Command("Reload tab", () => { WakeTab(tab); tab.Web.CoreWebView2?.Reload(); }, tab.Web.CoreWebView2 is not null);
-        Command(tab.Header.Muted ? "Unmute tab" : "Mute tab", () =>
+        Divider();
+        Command("&Reload Tab", () => { WakeTab(tab); tab.Web.CoreWebView2?.Reload(); }, tab.Web.CoreWebView2 is not null);
+        Command(tab.Header.Muted ? "Un&mute Tab" : "&Mute Tab", () =>
         {
             tab.Header.Muted = !tab.Header.Muted;
             if (tab.Web.CoreWebView2 is { } main) main.IsMuted = tab.Header.Muted;
             if (tab.SplitWeb?.CoreWebView2 is { } split) split.IsMuted = tab.Header.Muted;
         });
         var uri = tab.Web.Source;
-        Command("Duplicate tab", () => NewTab(uri?.AbsoluteUri, tab), IsBookmarkable(uri));
-        Command("Bookmark tab", () => SaveBookmark(tab.Web), CanBookmark(tab.Web));
-        menu.Items.Add(new ToolStripSeparator());
-        Command("Close tab", () => CloseTab(tab));
-        Command("Reopen closed tab", ReopenClosedTab, _closedTabs.Count > 0);
+        Command("&Duplicate Tab", () => NewTab(uri?.AbsoluteUri, tab), IsBookmarkable(uri));
+        Divider();
+        Command("&Bookmark Tab", () => SaveBookmark(tab.Web), CanBookmark(tab.Web));
+        Divider();
+        Command("&Close Tab", () => CloseTab(tab));
+        Command("Re&open Closed Tab", ReopenClosedTab, _closedTabs.Count > 0);
         menu.Show(tab.Header, location);
     }
 
@@ -877,8 +1072,8 @@ public sealed class MainForm : Form
     {
         int count = _tabs.Count;
         if (count == 0) return;
-        int avail = Math.Max(140, _tabsFlow.Width - 8);
-        int w = Math.Clamp(avail / count, 140, 260);
+        int avail = _tabsFlow.ClientSize.Width - _tabsFlow.Padding.Horizontal - _btnNewTab.Width - _btnNewTab.Margin.Horizontal;
+        int w = Math.Clamp(avail / count, Ui.S(76), Ui.S(224));
         foreach (var t in _tabs) t.Header.Width = w;
     }
 
@@ -1057,7 +1252,7 @@ public sealed class MainForm : Form
         // The user's chosen background image. DenyCors: pages may load it as a
         // CSS background or <img>, but scripts on web pages can't read its bytes.
         Safe("wallpaper mapping", () =>
-            core.SetVirtualHostNameToFolderMapping("oakbb.user", WallpaperFolder(),
+            core.SetVirtualHostNameToFolderMapping("oakbb.user", Directory.CreateDirectory(WallpaperFolder()).FullName,
                 CoreWebView2HostResourceAccessKind.DenyCors));
 
         // DuckDuckGo already IS this browser — hide its "install me" banners.
@@ -1075,15 +1270,22 @@ public sealed class MainForm : Form
         Safe("navigation events", () =>
         {
             core.NavigationStarting += (_, args) => OnNavigationStarting(tab, web, args);
+            core.SourceChanged += (_, _) =>
+            {
+                if (tab == _active && web == _omniTarget && !web.IsDisposed)
+                    UpdateOmnibox(tab, web, web.Source);
+            };
             core.NavigationCompleted += (_, args) =>
             {
                 tab.SetPendingNavigation(web, null);
+                if (!isSplit && tab.Web.Source is not null) _restoring.Remove(tab);
+                if (!isSplit && tab == _active) _restoreReady?.TrySetResult(true);
                 if (args.IsSuccess)
                 {
-                    Program.Mark($"page rendered: {web.Source}");
                     if (!isSplit && tab == _active) _ = ShowWelcomeLeavesAsync(core);
                     if (!isSplit && tab == _active) _ = WarmSplitViewAsync(tab);
                 }
+                if (!isSplit && tab == _active && _warm is null && !IsDisposed && IsHandleCreated) BeginInvoke(WarmTab);
                 if (!args.IsSuccess)
                 {
                     var failedUrl = web.Source?.ToString() ?? "unknown";
@@ -1187,8 +1389,9 @@ public sealed class MainForm : Form
     private void OnWebResourceRequested(BrowserTab tab, WebView2 web, object? sender, CoreWebView2WebResourceRequestedEventArgs e)
     {
         var core = (CoreWebView2)sender!;
-        Uri u;
-        try { u = new Uri(e.Request.Uri); } catch { return; }
+        var request = e.Request;
+        string rawUrl = request.Uri;
+        if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var u)) return;
 
         var scheme = u.Scheme;
         if (scheme is "about" or "data" or "blob" or "file" or "javascript" or "edge" or "chrome")
@@ -1197,7 +1400,9 @@ public sealed class MainForm : Form
             || u.Host.Equals("oakbb.user", StringComparison.OrdinalIgnoreCase))
             return; // local virtual hosts: start/settings pages and the wallpaper image
 
-        bool isDocument = e.ResourceContext == CoreWebView2WebResourceContext.Document;
+        var context = e.ResourceContext;
+        bool isDocument = context == CoreWebView2WebResourceContext.Document;
+        var headers = request.Headers;
 
         // 1) Domain lists (built-in + user-supplied).
         var verdict = _engine.Evaluate(u, isDocument);
@@ -1212,17 +1417,24 @@ public sealed class MainForm : Form
 
         if (verdict.Blocked)
         {
-            string destination = e.Request.Headers.Contains("Sec-Fetch-Dest")
-                ? e.Request.Headers.GetHeader("Sec-Fetch-Dest") : "";
+            string destination = headers.Contains("Sec-Fetch-Dest")
+                ? headers.GetHeader("Sec-Fetch-Dest") : "";
             bool showBlockPage = isDocument && IsTopLevelRequest(u, tab.PendingNavigation(web), destination);
             if (showBlockPage) tab.SetNavigationBlocked(web, true);
-            _engine.Record(verdict.Category, u.Host, verdict.Reason, e.Request.Uri);
+            _engine.Record(verdict.Category, u.Host, verdict.Reason, rawUrl);
             if (showBlockPage) SetStatus($"Blocked {verdict.Category.Name()}: {u.Host}");
 
+            // A synthetic 403 still resolves a no-cors fetch as an opaque success.
+            // A local, non-HTTP redirect makes Fetch reject without contacting the host.
+            bool rejectFetch = !isDocument &&
+                (context is CoreWebView2WebResourceContext.Fetch or CoreWebView2WebResourceContext.XmlHttpRequest ||
+                 (destination == "empty" && headers.Contains("Sec-Fetch-Mode") &&
+                  headers.GetHeader("Sec-Fetch-Mode") == "no-cors"));
             byte[] body = showBlockPage ? Encoding.UTF8.GetBytes(BlockPageHtml(verdict, u)) : Array.Empty<byte>();
-            var ms = new MemoryStream(body);
             e.Response = core.Environment.CreateWebResourceResponse(
-                ms, 403, "Forbidden", "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store");
+                new MemoryStream(body), rejectFetch ? 302 : 403, rejectFetch ? "Found" : "Forbidden",
+                "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store" +
+                (rejectFetch ? "\r\nLocation: about:blank" : ""));
             return;
         }
 
@@ -1232,9 +1444,9 @@ public sealed class MainForm : Form
         {
             try
             {
-                if (e.Request.Headers.Contains("Cookie"))
+                if (headers.Contains("Cookie"))
                 {
-                    e.Request.Headers.RemoveHeader("Cookie");
+                    headers.RemoveHeader("Cookie");
                     _engine.RecordCookieBlock(u.Host);
                 }
             }
@@ -1244,7 +1456,7 @@ public sealed class MainForm : Form
         // 4) Privacy hardening on everything that gets through:
         //    trim Referer to just the origin (no full-URL leaks), and send
         //    Do-Not-Track / Global-Privacy-Control signals.
-        HardenRequest(e.Request);
+        HardenRequest(headers);
     }
 
     private static bool IsTopLevelRequest(Uri request, Uri? pending, string destination)
@@ -1322,23 +1534,23 @@ public sealed class MainForm : Form
         catch { /* cookie cleanup is best-effort */ }
     }
 
-    private static void HardenRequest(CoreWebView2WebResourceRequest request)
+    private static void HardenRequest(CoreWebView2HttpRequestHeaders headers)
     {
         try
         {
-            if (request.Headers.Contains("Referer") &&
-                Uri.TryCreate(request.Headers.GetHeader("Referer"), UriKind.Absolute, out var r))
+            var referer = headers.Contains("Referer") ? headers.GetHeader("Referer") : null;
+            if (Uri.TryCreate(referer, UriKind.Absolute, out var r))
             {
                 var origin = r.GetLeftPart(UriPartial.Authority);
-                if (!string.Equals(origin, request.Headers.GetHeader("Referer"), StringComparison.OrdinalIgnoreCase))
-                    request.Headers.SetHeader("Referer", origin);
+                if (!string.Equals(origin, referer, StringComparison.OrdinalIgnoreCase))
+                    headers.SetHeader("Referer", origin);
             }
         }
         catch { }
         try
         {
-            request.Headers.SetHeader("DNT", "1");
-            request.Headers.SetHeader("Sec-GPC", "1");
+            headers.SetHeader("DNT", "1");
+            headers.SetHeader("Sec-GPC", "1");
         }
         catch { }
     }
@@ -1390,6 +1602,7 @@ public sealed class MainForm : Form
 
     private void OnNavigationStarting(BrowserTab tab, WebView2 web, CoreWebView2NavigationStartingEventArgs e)
     {
+        if (!_engine.Ready) { e.Cancel = true; return; }
         if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var u)) return;
 
         // Remember the site the user is navigating to — the cookie guard uses
@@ -1474,6 +1687,8 @@ public sealed class MainForm : Form
             using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
             if (stream is null || !stream.CanRead) return;
             using var decoded = new Bitmap(stream);
+            if (tab.Web.IsDisposed || tab.Web.Source?.Host != u.Host) return;
+            if (_faviconCache.TryGetValue(u.Host, out cached)) { tab.Header.Favicon = cached; return; }
             var icon = new Bitmap(decoded); // independent copy — detached from the stream
             lock (_faviconCache) _faviconCache[u.Host] = icon;
             tab.Header.Favicon = icon;
@@ -1580,12 +1795,14 @@ public sealed class MainForm : Form
 
     private void UpdateOmnibox(BrowserTab tab, WebView2 web, Uri? u)
     {
-        if (tab != _active || web != _omniTarget || u is null) return;
+        if (tab != _active || web != _omniTarget) return;
+        RefreshBookmarkStar();
+        if (u is null) return;
         if (_omnibox.Focused) return;
 
         if (u.Host.Equals("oakbb.home", StringComparison.OrdinalIgnoreCase))
         {
-            _omnibox.Text = "oakbb.home";
+            _omnibox.Text = u.AbsolutePath is "/" or "/index.html" ? "" : "oakbb.home";
             _tips.SetToolTip(_omnibox, "Oak Browser internal page");
             return;
         }
@@ -1607,6 +1824,51 @@ public sealed class MainForm : Form
         IsBookmarkable(web?.Source) &&
         !(AppSettings.State.Bookmarks?.Any(b => b?.Url == web!.Source!.AbsoluteUri) ?? false);
 
+    private void PaintBookmarkStar(object? sender, PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var state = g.Save();
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.TranslateTransform(_bookmarkStar.Width / 2f, _bookmarkStar.Height / 2f);
+        float scale = Ui.S(16) / 16f;
+        g.ScaleTransform(scale, scale);
+        using var star = new System.Drawing.Drawing2D.GraphicsPath();
+        // Draw one softly rounded point and valley, then rotate for the other four.
+        for (int i = 0; i < 5; i++)
+        {
+            float angle = i * (MathF.Tau / 5);
+            float c = MathF.Cos(angle), s = MathF.Sin(angle);
+            PointF P(float x, float y) => new(x*c - y*s, x*s + y*c);
+            star.AddBezier(P(-.85f,-6.6f), P(-.5f,-7.6f), P(.5f,-7.6f), P(.85f,-6.6f));
+            star.AddLine(P(.85f,-6.6f), P(2.04f,-3.55f));
+            star.AddBezier(P(2.04f,-3.55f), P(2.18f,-3.2f), P(2.4f,-3.05f), P(2.78f,-3.02f));
+        }
+        star.CloseFigure();
+        var color = _bookmarkStar.ForeColor;
+        if (_pageBookmarked)
+        {
+            using var fill = new SolidBrush(color);
+            g.FillPath(fill, star);
+        }
+        using var pen = new Pen(_bookmarkStar.Enabled ? color : Theme.TextDim, 1.25f)
+            { LineJoin = System.Drawing.Drawing2D.LineJoin.Round };
+        g.DrawPath(pen, star);
+        g.Restore(state);
+    }
+
+    private void RefreshBookmarkStar()
+    {
+        var web = TargetWeb;
+        bool available = IsBookmarkable(web?.Source);
+        bool saved = available && !CanBookmark(web);
+        _bookmarkStar.Enabled = available;
+        _pageBookmarked = saved;
+        _bookmarkStar.Invalidate();
+        _bookmarkStar.ForeColor = saved ? (Theme.Surface == Theme.Dark ? Color.FromArgb(68, 203, 127) : Color.FromArgb(15, 136, 72)) : Theme.TextBright;
+        _bookmarkStar.AccessibleName = saved ? "Remove bookmark" : "Bookmark this page";
+        _tips.SetToolTip(_bookmarkStar, _bookmarkStar.AccessibleName);
+    }
+
     private void SaveBookmark(WebView2? web)
     {
         if (!CanBookmark(web)) return;
@@ -1616,7 +1878,20 @@ public sealed class MainForm : Form
         bookmarks.Add(new SavedBookmark(title.Length == 0 ? uri.Host : title, uri.AbsoluteUri));
         bool saved = AppSettings.Save();
         if (!saved) bookmarks.RemoveAt(bookmarks.Count - 1);
+        RefreshBookmarkStar();
         _tips.Show(saved ? "Bookmark saved" : "Couldn't save the bookmark", _btnBookmarks, 1600);
+    }
+
+    private void RemoveBookmark(SavedBookmark bookmark)
+    {
+        var bookmarks = AppSettings.State.Bookmarks;
+        int index = bookmarks.IndexOf(bookmark);
+        if (index < 0) return;
+        bookmarks.RemoveAt(index);
+        bool saved = AppSettings.Save();
+        if (!saved) bookmarks.Insert(index, bookmark);
+        RefreshBookmarkStar();
+        _tips.Show(saved ? "Bookmark removed" : "Couldn't remove the bookmark", _btnBookmarks, 1600);
     }
 
     private void ShowBookmarks()
@@ -1637,15 +1912,7 @@ public sealed class MainForm : Form
             if (title.Length > 76) title = title[..75] + "…";
             var entry = new ToolStripMenuItem(title.Replace("&", "&&")) { ToolTipText = savedUri.AbsoluteUri };
             entry.Click += (_, _) => NewTab(savedUri.AbsoluteUri);
-            remove.DropDownItems.Add(title.Replace("&", "&&"), null, (_, _) =>
-            {
-                int index = bookmarks.IndexOf(bookmark);
-                if (index < 0) return;
-                bookmarks.RemoveAt(index);
-                bool saved = AppSettings.Save();
-                if (!saved) bookmarks.Insert(index, bookmark);
-                _tips.Show(saved ? "Bookmark removed" : "Couldn't remove the bookmark", _btnBookmarks, 1600);
-            });
+            remove.DropDownItems.Add(title.Replace("&", "&&"), null, (_, _) => RemoveBookmark(bookmark));
             menu.Items.Add(entry);
         }
         if (menu.Items.Count == 2) menu.Items.Add("No bookmarks yet").Enabled = false;
@@ -1726,7 +1993,11 @@ public sealed class MainForm : Form
         var menu = CreatePopupMenu(this);
         menu.Items.Add("View downloads", null, (_, _) => OpenDownloadHistory());
         menu.Items.Add(new ToolStripSeparator());
-        var updateItem = menu.Items.Add($"Download Oak Browser {update.Version} update", null, (_, _) => OpenUpdate());
+        string action = update.Package == null
+            ? $"Download Oak Browser {update.Version} update"
+            : $"Update to {update.Version} and restart";
+        var updateItem = menu.Items.Add(_installingUpdate ? "Preparing update…" : action, null, (_, _) => OpenUpdate());
+        updateItem.Enabled = !_installingUpdate;
         updateItem.ToolTipText = update.Notes;
         menu.Show(_btnDownloads, new Point(0, _btnDownloads.Height));
     }
@@ -1904,6 +2175,7 @@ public sealed class MainForm : Form
         {
             tab.CloseSplit();
             _omniTarget = tab.Web;
+            UpdateOmnibox(tab, tab.Web, tab.Web.Source);
             SetStatus("Split view closed");
             _ = WarmSplitViewAsync(tab);
             return;
@@ -1994,53 +2266,60 @@ public sealed class MainForm : Form
             Program.Log(ex);
             string message = path is null ? "Couldn't take a screenshot" : "Screenshot saved. Preview unavailable";
             SetStatus(message);
-            if (!IsDisposed) _tips.Show(message, _btnScreenshot, 2200);
+            if (!IsDisposed) _tips.Show(message, _toolbar, _toolbar.Width - Ui.S(280), _toolbar.Height, 2200);
         }
     }
 
     /// <summary>
     /// One update check. Automatic checks run quietly (45 s after launch, then
     /// every 6 h) and only surface a menu entry; a manual check always reports
-    /// its result. The download itself always goes through Oak's own pipeline.
+    /// its result. Installed copies use Velopack for official releases.
     /// </summary>
+    private volatile string _updateStatus = "{}";
+    private bool _manualChecking;
+    internal string UpdateStatusJson() => _updateStatus;
+    internal void CheckUpdatesFromSettings() => _ = RunUpdateCheckAsync(manual: true);
+    internal void InstallUpdateFromSettings() => OpenUpdate();
+    private void SetUpdateStatus(string state, string message = "", string version = "") =>
+        _updateStatus = JsonSerializer.Serialize(new { state, message, version });
+
     private async Task RunUpdateCheckAsync(bool manual)
     {
-        if (IsDisposed) return;
+        if (IsDisposed || _installingUpdate || _manualChecking) return;
         if (!manual && !AppSettings.State.AutoUpdate) return;
-
+        if (manual) { _manualChecking = true; SetUpdateStatus("checking"); }
+        int checkId = ++_updateCheckId;
         string feedUrl = AppSettings.State.UpdateUrl;
-        var result = await UpdateChecker.CheckAsync(feedUrl, manual);
-        if (IsDisposed || AppSettings.State.UpdateUrl != feedUrl) return;
-
-        if (result.Update is { } upd)
+        try
         {
-            _pendingUpdate = upd;
-            ShowUpdateMenuItem(upd);
-            RefreshDownloadsButton();
-            SetStatus($"⬆ Oak Browser {upd.Version} is available in Downloads");
-            if (manual)
+            var result = await UpdateChecker.CheckAsync(feedUrl, manual);
+            if (IsDisposed || checkId != _updateCheckId || AppSettings.State.UpdateUrl != feedUrl)
             {
-                string msg = $"Oak Browser {upd.Version} is available" +
-                             (upd.Notes.Length > 0 ? $":\n\n{upd.Notes}" : ".") +
-                             "\n\nOpen the download in this tab? It passes the usual download" +
-                             " confirmation and the Defender/VirusTotal scan.";
-                if (MessageBox.Show(this, msg, "Oak Browser update", MessageBoxButtons.YesNo,
-                                    MessageBoxIcon.Information, MessageBoxDefaultButton.Button1) == DialogResult.Yes)
-                    OpenUpdate();
+                if (manual) SetUpdateStatus("error", "Update settings changed. Please check again.");
+                return;
             }
-            return;
+            if (result.Update is { } upd)
+            {
+                _pendingUpdate = upd;
+                ShowUpdateMenuItem(upd);
+                RefreshDownloadsButton();
+                SetStatus($"Oak Browser {upd.Version} is available in Downloads");
+                SetUpdateStatus("available", "An update is available.", upd.Version);
+                return;
+            }
+            if (result.Error is null && result.CurrentVersion is not null)
+            {
+                ClearPendingUpdate();
+                SetUpdateStatus("current", "Oak Browser is up to date.", result.CurrentVersion);
+            }
+            else if (manual) SetUpdateStatus("error", result.Error ?? "Couldn't check for updates.");
         }
-
-        if (result.Error is null && result.CurrentVersion is not null) ClearPendingUpdate();
-        if (manual)
+        catch (Exception ex)
         {
-            if (result.Error is not null)
-                MessageBox.Show(this, $"Couldn't check for updates:\n{result.Error}", "Oak Browser",
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            else
-                MessageBox.Show(this, $"Oak Browser {UpdateChecker.ReleaseLabel} is up to date.", "Oak Browser",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Program.Log(ex);
+            if (manual) SetUpdateStatus("error", "Couldn't check for updates. Please try again.");
         }
+        finally { if (manual) _manualChecking = false; }
     }
 
     private void ClearPendingUpdate()
@@ -2069,22 +2348,58 @@ public sealed class MainForm : Form
         _menu.Items.Insert(Math.Max(0, at), _updateItem);
     }
 
-    /// <summary>
-    /// Opens the update download in the current pane — so it flows through Oak's
-    /// own "Download this file?" confirmation and the Defender/VirusTotal scan.
-    /// Nothing is ever installed silently.
-    /// </summary>
-    private void OpenUpdate()
+    private async void OpenUpdate()
     {
-        if (_pendingUpdate is null) return;
-        var web = TargetWeb;
-        if (web is null) return;
+        if (_pendingUpdate is not { } update || _installingUpdate) return;
+        if (update.Package is not { } package)
+        {
+            try { TargetWeb?.CoreWebView2?.Navigate(update.Url); }
+            catch (Exception ex) { Program.Log(ex); SetStatus("Couldn't open the update download"); }
+            return;
+        }
+
+        _installingUpdate = true;
+        ++_updateCheckId;
+        if (_updateItem != null) _updateItem.Enabled = false;
+        using var progress = new Form
+        {
+            Text = $"Updating Oak Browser to {update.Version}",
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent,
+            MinimizeBox = false, MaximizeBox = false,
+            ClientSize = new Size(400, 100),
+            BackColor = Theme.Bg, ForeColor = Theme.TextBright
+        };
+        var bar = new ProgressBar { Left = 16, Top = 53, Width = 368 };
+        progress.Controls.Add(new Label { Left = 16, Top = 16, Width = 368,
+            Text = "Downloading update. Close this window to cancel." });
+        progress.Controls.Add(bar);
+        using var cancel = new CancellationTokenSource();
+        progress.FormClosing += (_, _) => cancel.Cancel();
+        IProgress<int> report = new Progress<int>(percent =>
+        {
+            if (!bar.IsDisposed) bar.Value = Math.Clamp(percent, 0, 100);
+        });
         try
         {
-            web.CoreWebView2?.Navigate(_pendingUpdate.Url);
-            SetStatus($"⬇ Downloading the Oak Browser {_pendingUpdate.Version} update…");
+            progress.Show(this);
+            await UpdateChecker.Installer.DownloadUpdatesAsync(package, report.Report, cancel.Token);
+            if (cancel.IsCancellationRequested || IsDisposed || _pendingUpdate != update) return;
+            UpdateChecker.Installer.WaitExitThenApplyUpdates(package.TargetFullRelease, silent: false, restart: true);
+            Close();
         }
-        catch (Exception ex) { Program.Log(ex); SetStatus("Couldn't open the update download"); }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Program.Log(ex);
+            if (!IsDisposed) MessageBox.Show(this, $"Update failed. You can retry from Downloads.\n\n{ex.Message}",
+                "Oak Browser", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            _installingUpdate = false;
+            if (!IsDisposed && _updateItem != null) _updateItem.Enabled = true;
+        }
     }
 
     // ----------------------------------------------------- general settings
@@ -2152,8 +2467,75 @@ public sealed class MainForm : Form
     {
         var engine = SearchEngines.All.FirstOrDefault(e => e.Id == id);
         if (engine is null) return;
+        var previous = AppSettings.State.SearchEngine;
         AppSettings.State.SearchEngine = engine.Id;
-        AppSettings.Save();
+        if (!AppSettings.Save())
+        {
+            AppSettings.State.SearchEngine = previous;
+            MessageBox.Show(this, "Oak couldn't save the search engine.", "Search engine");
+        }
+        RefreshSearchButton();
+        foreach (var web in _tabs.SelectMany(t => new[] { t.Web, t.SplitWeb }))
+        {
+            try
+            {
+                if (web is { IsDisposed: false } && web.Source?.Host == "oakbb.home")
+                    web.CoreWebView2?.PostWebMessageAsString("oak-search-changed");
+            }
+            catch (InvalidOperationException) { /* tab closed during the change */ }
+        }
+    }
+
+    private void ShowMainMenu(Control button)
+    {
+        var area = (Screen.PrimaryScreen ?? Screen.FromControl(this)).WorkingArea;
+        var anchor = button.PointToScreen(new Point(button.Width, button.Height + Ui.S(3)));
+        if (!area.Contains(button.PointToScreen(new Point(button.Width / 2, 0))))
+            anchor = new Point(area.Right - Ui.S(8), area.Top + _tabStrip.Height + _toolbar.Height);
+        _menu.MaximumSize = area.Size;
+        _menu.Show(MenuOrigin(area, anchor, _menu.GetPreferredSize(area.Size)));
+        // Opening can add items and WinForms can rescale the menu for the monitor.
+        if (_menu.Visible) _menu.Location = MenuOrigin(area, anchor, _menu.Size);
+    }
+
+    internal static Point MenuOrigin(Rectangle area, Point anchor, Size size) => new(
+        Math.Clamp(anchor.X - size.Width, area.Left, Math.Max(area.Left, area.Right - size.Width)),
+        Math.Clamp(anchor.Y, area.Top, Math.Max(area.Top, area.Bottom - size.Height)));
+
+    private void ShowEngineMenu()
+    {
+        var menu = CreatePopupMenu(this);
+        menu.ShowCheckMargin = true;
+        menu.ShowImageMargin = true;
+        menu.ImageScalingSize = new Size(Ui.S(16), Ui.S(16));
+        foreach (var engine in SearchEngines.All)
+        {
+            var item = new ToolStripMenuItem(engine.Name) {
+                Image = _engineButton.LogoFor(engine.Id),
+                Margin = new Padding(0, Ui.S(3), 0, Ui.S(3)),
+                Checked = engine.Id == SearchEngines.Current.Id, ForeColor = Theme.TextBright
+            };
+            item.Click += (_, _) => {
+                if (engine.Id != SearchEngines.Current.Id)
+                {
+                    if (engine.Id != "duckduckgo" && MessageBox.Show(this,
+                        $"Send searches from the address bar and Start page to {engine.Name}?",
+                        "Change search engine", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                    SetSearchEngine(engine.Id);
+                }
+                _omnibox.Focus();
+            };
+            menu.Items.Add(item);
+        }
+        menu.Show(_engineButton, new Point(0, _engineButton.Height + Ui.S(5)));
+    }
+
+    private void RefreshSearchButton()
+    {
+        var engine = SearchEngines.Current;
+        _engineButton.AccessibleName = $"Change search engine, currently {engine.Name}";
+        _tips.SetToolTip(_engineButton, $"Change search engine ({engine.Name})");
+        _engineButton.Invalidate();
         _omnibox.PlaceholderText = $"Search with {engine.Name} or enter address";
     }
 
@@ -2234,56 +2616,6 @@ public sealed class MainForm : Form
         AppSettings.Save();
     }
 
-    /// <summary>
-    /// Applies a wallpaper from the Settings library (a relative path like
-    /// "space/nebula.jpg" under %APPDATA%\Oak Browser\wallpaper). The pages pick the
-    /// change up on their next theme poll.
-    /// </summary>
-    public void ApplyWallpaper(string? relative)
-    {
-        try
-        {
-            string rel = (relative ?? "").Replace('\\', '/').Trim();
-            string ext = Path.GetExtension(rel).ToLowerInvariant();
-            if (rel.Length == 0 || rel.Contains("..") || rel.Contains(':') || rel.StartsWith('/')
-                || !HomeBridge.WallpaperExtensions.Contains(ext))
-                return;
-            string full = Path.Combine(WallpaperFolder(), rel.Replace('/', Path.DirectorySeparatorChar));
-            if (!File.Exists(full)) return;
-            AppSettings.State.Wallpaper = rel;
-            AppSettings.Save();
-            SetStatus("Background image updated");
-        }
-        catch (Exception ex) { Program.Log(ex); SetStatus("Couldn't set the background image"); }
-    }
-
-    /// <summary>
-    /// Copies any missing built-in wallpapers from assets\wallpapers into
-    /// %APPDATA%\Oak Browser\wallpaper, so the Settings library ships with the app
-    /// and survives an appdata wipe. Pictures the user added are never touched.
-    /// </summary>
-    private static void SeedWallpapers()
-    {
-        try
-        {
-            string srcRoot = Path.Combine(AppContext.BaseDirectory, "assets", "wallpapers");
-            if (!Directory.Exists(srcRoot)) return;
-            foreach (var (id, _) in HomeBridge.WallpaperSectionList)
-            {
-                string src = Path.Combine(srcRoot, id);
-                if (!Directory.Exists(src)) continue;
-                string dst = Path.Combine(WallpaperFolder(), id);
-                Directory.CreateDirectory(dst);
-                foreach (var file in Directory.EnumerateFiles(src))
-                {
-                    string target = Path.Combine(dst, Path.GetFileName(file));
-                    if (!File.Exists(target)) File.Copy(file, target, overwrite: false);
-                }
-            }
-        }
-        catch { /* the library simply stays as it is */ }
-    }
-
     // ------------------------------------------------------ session restore
 
     private static string SessionFilePath => Path.Combine(
@@ -2295,14 +2627,25 @@ public sealed class MainForm : Form
         {
             if (!AppSettings.State.RestoreSession)
             {
+                File.Delete(SessionFilePath + ".active");
                 File.Delete(SessionFilePath); // no-op when the file doesn't exist
                 return;
             }
-            var urls = _tabs.Select(t => t.Web.Source?.ToString() ?? "")
-                            .Where(s => s.Length > 0)
-                            .ToList();
+            if (_tabs.Count == 0) return; // Closed during initialization.
+            var urls = new List<string>();
+            int focus = -1;
+            foreach (var tab in _tabs)
+            {
+                var url = tab.Web.Source?.AbsoluteUri;
+                if (string.IsNullOrEmpty(url) || url == "about:blank")
+                    url = _restoring.GetValueOrDefault(tab) ?? url;
+                if (string.IsNullOrEmpty(url)) continue;
+                if (tab == _active) focus = urls.Count;
+                urls.Add(url);
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(SessionFilePath)!);
             File.WriteAllText(SessionFilePath, JsonSerializer.Serialize(urls));
+            File.WriteAllText(SessionFilePath + ".active", focus.ToString());
         }
         catch (Exception ex) { Program.Log(ex); }
     }
@@ -2365,10 +2708,16 @@ public sealed class MainForm : Form
             if (_toolTable is not null) _toolTable.BackColor = Theme.Bg;
             if (_toolTable is not null) foreach (Control c in _toolTable.Controls) if (c is not TextBox) c.BackColor = Theme.Bg;
 
-            // Omnibox pill follows the field colors.
-            _omniPill.BackColor = Theme.Field;
+            _tabStrip.BackColor = _tabsFlow.BackColor = _btnMin.Parent!.BackColor =
+                Theme.Surface == Theme.Dark ? Theme.Bg2 : Theme.Bg;
+            _omnibox.Parent!.BackColor = Theme.Bg2;
+            _bookmarkStar.BackColor = Theme.Bg2;
+            _bookmarkStar.FlatAppearance.MouseOverBackColor = Theme.Hover;
+            RefreshBookmarkStar();
+            _engineButton.Invalidate();
+            _omniPill.BackColor = Theme.Bg2;
             _omniPill.BorderColor = Color.Transparent;
-            _omnibox.BackColor = Theme.Field;
+            _omnibox.BackColor = Theme.Bg2;
             _omnibox.ForeColor = Theme.TextBright;
             _omniPill.Invalidate();
 
@@ -2432,8 +2781,7 @@ public sealed class MainForm : Form
         cookies = _engine.BlockThirdPartyCookies,
         confirmDl = AppSettings.State.ConfirmDownloads,
         vt = AppSettings.State.VtEnabled,
-        vtUpload = AppSettings.State.VtUploadUnknown,
-        glow = AppSettings.State.BackgroundGlow
+        vtUpload = AppSettings.State.VtUploadUnknown
     });
 
     public void SetProtection(string key, bool value)
@@ -2448,7 +2796,6 @@ public sealed class MainForm : Form
             case "confirmdl": AppSettings.State.ConfirmDownloads = value; break;
             case "vt": AppSettings.State.VtEnabled = value; break;
             case "vtupload": AppSettings.State.VtUploadUnknown = value; break;
-            case "glow": AppSettings.State.BackgroundGlow = value; break;
         }
         AppSettings.Save();
         _engine.RaiseChanged();
@@ -2469,7 +2816,10 @@ public sealed class MainForm : Form
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Control && e.Shift && e.KeyCode == Keys.T) { e.Handled = true; ReopenClosedTab(); }
+        if (e.KeyData == (Keys.Control | Keys.J)) { e.SuppressKeyPress=true; ShowDownloads(); }
+        else if (e.KeyData == (Keys.Control | Keys.P)) { e.SuppressKeyPress=true; TargetWeb?.CoreWebView2?.ShowPrintUI(); }
+        else if (e.KeyData == (Keys.Control | Keys.Shift | Keys.Q)) { e.SuppressKeyPress=true; Close(); }
+        else if (e.Control && e.Shift && e.KeyCode == Keys.T) { e.Handled = true; ReopenClosedTab(); }
         else if (e.Control && e.KeyCode == Keys.T) { e.Handled = true; NewTab(); }
         else if (e.Control && e.KeyCode == Keys.W) { e.Handled = true; if (_active is not null) CloseTab(_active); }
         else if (e.Control && e.KeyCode == Keys.L) { e.Handled = true; _omnibox.Focus(); _omnibox.SelectAll(); }

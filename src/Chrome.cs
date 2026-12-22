@@ -258,7 +258,7 @@ public sealed class GlyphButton : Control
         {
             var state = g.Save();
             g.TranslateTransform(Width / 2f, Height / 2f);
-            float scale = Ui.S(18) / 18f;
+            float scale = Ui.S(16) / 18f;
             g.ScaleTransform(scale, scale);
             using var pen = new Pen(fore, 1.55f)
             {
@@ -278,7 +278,7 @@ public sealed class GlyphButton : Control
             g.Restore(state);
             return;
         }
-        using var font = new Font(FontFamily, Ui.Sf(GlyphSize), FontStyle.Regular,
+        using var font = new Font(FontFamily, GlyphSize, FontStyle.Regular,
                                   GraphicsUnit.Point);
         if (glass)
         {
@@ -440,7 +440,7 @@ public sealed class ShieldButton : Control
         var icon = GetTinted(StatusColor, Enabled ? 1f : 0.5f);
         if (icon is null) { DrawVectorShield(g, Enabled ? StatusColor : Color.FromArgb(128, StatusColor)); return; }
 
-        int pad = Ui.S(3);
+        int pad = Ui.S(6);
         float scale = Math.Min((Width - pad * 2f) / icon.Width, (Height - pad * 2f) / icon.Height);
         float w = icon.Width * scale, h = icon.Height * scale;
         g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
@@ -539,4 +539,75 @@ internal sealed class DarkMenuColors : ProfessionalColorTable
     public override Color CheckBackground => Theme.TabActive;
     public override Color CheckSelectedBackground => Theme.TabActive;
     public override Color CheckPressedBackground => Theme.TabActive;
+}
+
+internal sealed class EngineButton : Button
+{
+    private readonly Dictionary<string, Bitmap> _logos = new();
+    internal Image? LogoFor(string id) => _logos.GetValueOrDefault(id);
+    public EngineButton()
+    {
+        DoubleBuffered = true;
+        Cursor = Cursors.Hand;
+        AccessibleRole = AccessibleRole.ButtonDropDown;
+        foreach (var engine in SearchEngines.All)
+        {
+            if (engine.Id == "duckduckgo") continue;
+            using var stream = typeof(EngineButton).Assembly.GetManifestResourceStream($"OakBB.assets.engine-{engine.Id}.png");
+            if (stream == null) continue;
+            using var logo = Image.FromStream(stream);
+            _logos[engine.Id] = new Bitmap(logo);
+        }
+        try
+        {
+            using var image = Image.FromFile(Path.Combine(AppContext.BaseDirectory, "assets", "ddg.png"));
+            _logos["duckduckgo"] = new Bitmap(image);
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or OutOfMemoryException) { }
+    }
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            foreach (var logo in _logos.Values) logo.Dispose();
+            _logos.Clear();
+        }
+        base.Dispose(disposing);
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Theme.Bg2);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int d = Ui.S(12);
+        if (Width <= d || Height <= d) return;
+        using var path = new System.Drawing.Drawing2D.GraphicsPath();
+        path.AddArc(0,0,d,d,180,90);
+        path.AddArc(Width-d-1,0,d,d,270,90);
+        path.AddArc(Width-d-1,Height-d-1,d,d,0,90);
+        path.AddArc(0,Height-d-1,d,d,90,90);
+        path.CloseFigure();
+        using var bg = new SolidBrush(Focused || ClientRectangle.Contains(PointToClient(MousePosition))
+            ? Theme.Hover : Theme.Surface == Theme.Dark ? Theme.Panel : Theme.Bg);
+        g.FillPath(bg,path);
+        var engine = SearchEngines.Current;
+        int side = Ui.S(18);
+        var rect = new Rectangle(Ui.S(6),(Height-side)/2,side,side);
+        if (_logos.TryGetValue(engine.Id, out var logo))
+        {
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.DrawImage(logo,rect);
+        }
+        else
+        {
+            using var fill = new SolidBrush(engine.Fallback);
+            g.FillEllipse(fill,rect);
+            using var font = new Font("Segoe UI",9f,FontStyle.Bold);
+            TextRenderer.DrawText(g,engine.Name[..1],font,rect,Color.White,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+        using var pen = new Pen(Theme.TextBright,Ui.Sf(1.2f));
+        int x = Width-Ui.S(12), y = Height/2;
+        g.DrawLines(pen,new Point[]{new(x-Ui.S(4),y-Ui.S(2)),new(x,y+Ui.S(2)),new(x+Ui.S(4),y-Ui.S(2))});
+    }
 }

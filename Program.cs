@@ -9,6 +9,7 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
+        Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
         // One Oak Browser at a time — a second instance would fight over the
         // WebView2 user-data folder and end up with a blank window.
         _instanceMutex = new Mutex(true, @"Local\OakBrowser.SingleInstance", out bool isNew);

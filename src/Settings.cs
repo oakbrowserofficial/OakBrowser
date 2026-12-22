@@ -19,7 +19,6 @@ public sealed class PersistedState
     public string VirusTotalKey { get; set; } = "";
     public bool VtEnabled { get; set; } = true;
     public bool VtUploadUnknown { get; set; } = false;
-    public bool BackgroundGlow { get; set; } = true;
     public string Wallpaper { get; set; } = "";
     public string Homepage { get; set; } = "oakbb.home";
     public string SearchEngine { get; set; } = "duckduckgo";

@@ -10,8 +10,8 @@
          names); everything users see is "Oak Browser" below. -->
     <RootNamespace>OakBB</RootNamespace>
     <AssemblyName>OakBrowser</AssemblyName>
-    <Version>0.4.1</Version>
-    <InformationalVersion>0.4.1 Early Access</InformationalVersion>
+    <Version>0.5.5</Version>
+    <InformationalVersion>0.5.5 Early Access</InformationalVersion>
     <Company>Oak Browser</Company>
     <Product>Oak Browser</Product>
     <AssemblyTitle>Oak Browser</AssemblyTitle>
@@ -23,6 +23,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
 
@@ -32,13 +33,12 @@
     <EmbeddedResource Include="assets\blocklists\public_suffix_list.dat" />
     <EmbeddedResource Include="assets\app.ico" />
     <EmbeddedResource Include="assets\shield.png" />
+    <EmbeddedResource Include="assets\engine-*.png" />
     <EmbeddedResource Include="assets\shutter.wav" />
     <!-- Oak Browser start page, served via the oakbb.home virtual host -->
     <Content Include="assets\*.html" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="assets\logo.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="assets\ddg.png" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Built-in wallpaper library, seeded into %APPDATA%\Oak Browser\wallpaper on first run -->
-    <Content Include="assets\wallpapers\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

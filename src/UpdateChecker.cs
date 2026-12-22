@@ -41,7 +41,12 @@ internal static class UpdateChecker
         }
         return Invalid("The Windows ZIP is missing from the latest GitHub release.");
     }
-    public sealed record UpdateInfo(string Version, string Url, string Notes);
+    internal const string BackupFeed = "https://raw.githubusercontent.com/" + Repository + "/main/updates.json";
+    private const string PackageFeed = "https://github.com/" + Repository + "/releases/latest/download/";
+    internal static readonly Velopack.UpdateManager Installer = new(PackageFeed);
+
+    public sealed record UpdateInfo(string Version, string Url, string Notes,
+        Velopack.UpdateInfo? Package = null);
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
 
@@ -79,7 +84,23 @@ internal static class UpdateChecker
             if (string.IsNullOrWhiteSpace(manifestUrl))
                 return new UpdateCheckResult { Error = "No update feed is configured.", CurrentVersion = CurrentVersion };
 
-            using var request = new HttpRequestMessage(HttpMethod.Get, manifestUrl.Trim());
+            manifestUrl = manifestUrl.Trim();
+            if (Installer.IsInstalled && (manifestUrl == DefaultFeed || manifestUrl == BackupFeed))
+            {
+                // Only Oak's official release channel can provide executable updates.
+                var package = await Installer.CheckForUpdatesAsync();
+                if (package == null) return new() { CurrentVersion = CurrentVersion };
+                var target = package.TargetFullRelease;
+                if (target.PackageId != "OakBrowser" || target.SHA256?.Length != 64)
+                    throw new InvalidDataException("The Oak update package details are invalid.");
+                return new()
+                {
+                    CurrentVersion = CurrentVersion,
+                    Update = new(target.Version.ToString(), PackageFeed + target.FileName, "", package)
+                };
+            }
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, manifestUrl);
             request.Headers.UserAgent.ParseAdd($"OakBrowser/{CurrentVersion}");
             using var resp = await Http.SendAsync(request);
             if (!resp.IsSuccessStatusCode)

@@ -29,8 +29,6 @@ public sealed class HomeBridge
         line = Hex(Theme.TabIdle),
         ink = Hex(Theme.TextBright),
         dim = Hex(Theme.TextDim),
-        // Lightweight mode (older PCs) skips the wallpaper and glow effects.
-        glow = AppSettings.State.BackgroundGlow && !AppSettings.State.LightweightMode,
         wallpaper = AppSettings.State.LightweightMode ? "" : WallpaperUrl
     });
 
@@ -50,49 +48,6 @@ public sealed class HomeBridge
     /// <summary>Removes the custom background image.</summary>
     public void ClearWallpaper() => _form.BeginInvoke(() => _form.ClearWallpaper());
 
-    /// <summary>Applies a wallpaper from the library, e.g. "space/nebula.jpg"
-    /// (relative to %APPDATA%\Oak Browser\wallpaper).</summary>
-    public void SetWallpaper(string relative) => _form.BeginInvoke(() => _form.ApplyWallpaper(relative));
-
-    /// <summary>The wallpaper library sections: id = subfolder under %APPDATA%\Oak Browser\wallpaper.</summary>
-    public static readonly (string Id, string Title)[] WallpaperSectionList =
-    {
-        ("space",  "Space"),
-        ("solar",  "Solar System"),
-        ("nature", "Nature"),
-        ("oak",    "Oak Browser")
-    };
-
-    internal static readonly string[] WallpaperExtensions =
-        { ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif" };
-
-    /// <summary>
-    /// The wallpaper library as JSON: [{ id, title, files: ["space/nebula.jpg", …] }].
-    /// Each section is scanned live, so pictures dropped into
-    /// %APPDATA%\Oak Browser\wallpaper\<section> appear without a restart.
-    /// </summary>
-    public string GetWallpapers()
-    {
-        string root = MainForm.WallpaperFolder();
-        var sections = new List<object>();
-        foreach (var (id, title) in WallpaperSectionList)
-        {
-            var files = new List<string>();
-            try
-            {
-                string dir = Path.Combine(root, id);
-                if (Directory.Exists(dir))
-                    files.AddRange(Directory.EnumerateFiles(dir)
-                        .Where(f => WallpaperExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
-                        .Select(f => $"{id}/{Path.GetFileName(f)}")
-                        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
-            }
-            catch { /* unreadable section → simply shows empty */ }
-            sections.Add(new { id, title, files });
-        }
-        return JsonSerializer.Serialize(sections);
-    }
-
     /// <summary>Current protection toggles as JSON: { ads, trackers, threats, ipNav, cookies, confirmDl, vt, vtUpload }.</summary>
     public string GetProtection() => _form.ProtectionJson();
 
@@ -108,6 +63,10 @@ public sealed class HomeBridge
 
     /// <summary>Saves the search engine choice from the settings page (engine id).</summary>
     public void SetSearchEngine(string id) => _form.BeginInvoke(() => _form.SetSearchEngine(id));
+
+    public string GetUpdateStatus() => _form.UpdateStatusJson();
+    public void CheckUpdates() => _form.BeginInvoke(() => _form.CheckUpdatesFromSettings());
+    public void InstallUpdate() => _form.BeginInvoke(() => _form.InstallUpdateFromSettings());
 
     /// <summary>Saves the update-feed URL from the settings page (a JSON version manifest).</summary>
     public void SetUpdateUrl(string value) => _form.BeginInvoke(() => _form.SetUpdateUrl(value));

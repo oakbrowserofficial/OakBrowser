@@ -69,6 +69,11 @@ public sealed class HistoryStore
         Dirty = true;
     }
 
+    internal HistoryEntry[] Recent()
+    {
+        EnsureLoaded();
+        return _entries.AsEnumerable().Reverse().DistinctBy(entry => entry.Url).Take(10).ToArray();
+    }
     /// <summary>Rewrites the history file (only when something changed).</summary>
     public void Save()
     {

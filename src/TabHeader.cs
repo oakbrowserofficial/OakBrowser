@@ -70,9 +70,9 @@ public sealed class TabHeader : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         DoubleBuffered = true;
-        Height = Ui.S(40);
+        Height = Ui.S(48);
         Width = Ui.S(220);
-        Font = new Font("Segoe UI", Ui.Sf(9.5f));
+        Font = new Font("Segoe UI", 10f);
         Margin = Padding.Empty;
         Cursor = Cursors.Hand;
     }
@@ -95,7 +95,7 @@ public sealed class TabHeader : Control
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 
         var card = CardRect;
-        int d = Math.Max(2, Ui.S(11) * 2); // generous corner radius — pill-like
+        int d = Math.Max(2, Ui.S(8) * 2); // generous corner radius — pill-like
         using (var path = new System.Drawing.Drawing2D.GraphicsPath())
         {
             path.AddArc(card.X, card.Y, d, d, 180, 90);
@@ -108,7 +108,7 @@ public sealed class TabHeader : Control
             // a real frosted-glass transparency instead of flat cards.
             if (Active)
             {
-                using var bg = new SolidBrush(_hoverTab ? Theme.Hover : Color.FromArgb(198, Theme.TabActive));
+                using var bg = new SolidBrush(_hoverTab ? Theme.Hover : Theme.Surface == Theme.Dark ? Color.FromArgb(82,82,94) : Theme.TabActive);
                 g.FillPath(bg, path);
                 // Faint edge keeps the floating card defined while translucent.
                 using var edge = new Pen(Color.FromArgb(70, Theme.FieldBorder));
@@ -126,11 +126,11 @@ public sealed class TabHeader : Control
         var favicon = Favicon ?? OakLogo;
         if (favicon is not null && favicon.Width > 1)
         {
-            int iy = (Height - Ui.S(16)) / 2;
+            int iy = (Height - Ui.S(18)) / 2;
             g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-            g.DrawImage(favicon, new Rectangle(textLeft, iy, Ui.S(16), Ui.S(16)));
+            g.DrawImage(favicon, new Rectangle(textLeft, iy, Ui.S(18), Ui.S(18)));
         }
-        textLeft += Ui.S(21);
+        textLeft += Ui.S(23);
         if (Muted)
         {
             DrawMuteIcon(g, textLeft, Height / 2f);
@@ -158,7 +158,7 @@ public sealed class TabHeader : Control
             Color closeColor = _hoverClose ? Theme.TextBright : Theme.TextDim;
             if (glass)
             {
-                using var closeFont = new Font("Segoe MDL2 Assets", Ui.Sf(7f));
+                using var closeFont = new Font("Segoe MDL2 Assets", 7.5f);
                 using var brush = new SolidBrush(closeColor);
                 using var sf = new StringFormat
                 {
@@ -169,7 +169,7 @@ public sealed class TabHeader : Control
             }
             else
             {
-                using var closeFont = new Font("Segoe MDL2 Assets", Ui.Sf(7f), FontStyle.Regular, GraphicsUnit.Point);
+                using var closeFont = new Font("Segoe MDL2 Assets", 7.5f, FontStyle.Regular, GraphicsUnit.Point);
                 TextRenderer.DrawText(g, "\uE8BB", closeFont, CloseRect,
                     closeColor,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);

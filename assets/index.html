@@ -17,17 +17,15 @@
   body{margin:0;font-family:'Segoe UI',system-ui,sans-serif;color:var(--ink);
        background:var(--bg);min-height:100vh;
        display:flex;flex-direction:column;align-items:center}
-  /* Wallpaper + glow live on fixed viewport layers instead of
+  /* Wallpaper lives on a fixed viewport layer instead of
      background-attachment:fixed — the attachment approach gets clipped at
      fractional DPI zoom in Chromium (the "cut off background" bug). */
   body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;
                background-image:var(--wall,none);background-position:center;
                background-size:cover;background-repeat:no-repeat;transition:opacity .3s ease}
   body.haswall::before{opacity:1}
-  body.glowbg::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
-               background:radial-gradient(900px 420px at 50% -8%, var(--glowc, transparent) 0%, transparent 65%)}
   .wrap{width:min(760px,92vw);flex:1;display:flex;flex-direction:column;
-        align-items:center;justify-content:center;padding-bottom:8vh}
+        align-items:center;justify-content:center;padding-block:16px}
 
   header{display:flex;align-items:center;gap:16px;justify-content:center}
   header img{width:88px;height:88px;display:block}
@@ -53,6 +51,7 @@
              font-size:17px;padding:10px 4px}
   form input::placeholder{color:var(--dim)}
 
+  .widgets:empty{min-height:84px}
   .widgets{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-top:36px;
            max-width:min(660px,90vw)}
   .widget{display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;
@@ -106,11 +105,12 @@
   #msave{background:#5cb85c;color:#fff}
   #msave:hover{background:#4aa34a}
 
-  footer{padding:18px;color:var(--dim);font-size:12.5px;text-align:center}
+  footer{padding:8px 0 0;color:var(--dim);font-size:12.5px;text-align:center}
   .protection-summary{margin:20px 0 0;color:var(--dim);font-size:13px;text-align:center;line-height:1.7}
   .protection-summary b{color:var(--ink);font-weight:600}
   footer a{color:var(--dim);text-decoration:underline;text-underline-offset:2px}
   footer a:hover{color:var(--leaf)}
+  @media (min-width:900px) and (min-height:680px){.wrap{zoom:1.1}}
 </style>
 </head>
 <body>
@@ -131,16 +131,15 @@
       <input name="q" placeholder="Search the web" autofocus autocomplete="off">
     </form>
 
-    <div id="widgets" class="widgets" style="display:none"></div>
+    <div id="widgets" class="widgets"></div>
     <div id="editTiles" class="edittiles" title="Rename, re-address, add or remove tiles">✎ Edit tiles</div>
-    <p id="protectionSummary" class="protection-summary" hidden>
+    <p id="protectionSummary" class="protection-summary" style="visibility:hidden">
       <b>Blocked this session</b><br>
       Ads <span id="blockedAds">0</span> · Trackers <span id="blockedTrackers">0</span> ·
       Threats <span id="blockedThreats">0</span> · Third-party cookies <span id="blockedCookies">0</span>
     </p>
+    <footer><a href="bugreport.html" target="_blank">Report a bug</a></footer>
   </div>
-
-  <footer><a href="bugreport.html" target="_blank">Report a bug</a></footer>
 
   <div id="wmodal" class="hidden">
     <div class="mcard">
@@ -167,11 +166,15 @@
         document.getElementById('blocked' + category).textContent =
           Number(data[category.toLowerCase()]).toLocaleString();
       }
-      document.getElementById('protectionSummary').hidden = false;
+      document.getElementById('protectionSummary').style.visibility = 'visible';
     }catch(e){ /* stats are optional */ }
   }
-  loadStats();
-  setInterval(loadStats, 2000);
+  function refreshVisible(fn, interval){
+    fn();
+    setInterval(() => { if (!document.hidden) fn(); }, interval);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) fn(); });
+  }
+  refreshVisible(loadStats, 2000);
 
   // The search box follows the engine chosen in Settings (DuckDuckGo by
   // default): the form's GET action becomes that engine's search endpoint,
@@ -193,12 +196,19 @@
       }
     }catch(e){ /* engine sync is optional */ }
   }
-  syncEngine(); setInterval(syncEngine, 2000);
+  window.chrome?.webview?.addEventListener('message', e => {
+    if (e.data === 'oak-search-changed') syncEngine();
+  });
+  refreshVisible(syncEngine, 2000);
 
   // Follow the browser surface: "Black" = Firefox-dark new tab, "White" = light.
+  let lastSurface;
   async function syncSurface(){
     try{
-      const t = JSON.parse(await window.chrome.webview.hostObjects.OakBridge.GetTheme());
+      const raw = await window.chrome.webview.hostObjects.OakBridge.GetTheme();
+      if(raw === lastSurface) return;
+      const t = JSON.parse(raw);
+      lastSurface = raw;
       const dark = (t.background === 'Black');
       const r = document.documentElement.style;
       r.setProperty('--bg',   dark ? '#1c1b22' : '#ffffff');
@@ -218,9 +228,6 @@
         h.style.color = '#5b5b66';
         h.style.textShadow = '0 0 8px rgba(91,91,102,.28), 0 0 18px rgba(91,91,102,.13)';
       }
-      // Custom background image under a readability scrim + the accent glow,
-      // painted as fixed viewport layers (body::before / ::after — see the
-      // CSS note on why background-attachment:fixed was dropped).
       const rootEl = document.documentElement;
       if (t.wallpaper) {
         const scrim = dark ? 'rgba(28,27,34,.60)' : 'rgba(255,255,255,.62)';
@@ -229,12 +236,9 @@
       } else {
         document.body.classList.remove('haswall');
       }
-      rootEl.style.setProperty('--glowc', t.accent + (dark ? '1c' : '14'));
-      document.body.classList.toggle('glowbg', !!t.glow);
     }catch(e){}
   }
-  setInterval(syncSurface, 1500);
-  syncSurface();
+  refreshVisible(syncSurface, 1500);
 
   // Start-page widgets — fully editable in place. "✎ Edit tiles" turns the
   // strip into edit mode: click a tile to rename/re-address it, ✕ removes it,
@@ -276,6 +280,11 @@
       const site = new URL(w.url).hostname;
       const img = document.createElement('img');
       img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.fetchPriority = 'low';
+      img.style.visibility = 'hidden';
+      img.onload = () => img.style.visibility = 'visible';
       const sources = [`https://icons.duckduckgo.com/ip3/${site}.ico`, `https://${site}/favicon.ico`];
       let step = 0;
       img.addEventListener('error', () => {
@@ -388,7 +397,7 @@
     if (e.key === 'Enter' && open) saveDialog();
   });
 
-  loadWidgets(); setInterval(loadWidgets, 4000);
+  refreshVisible(loadWidgets, 4000);
 
 </script>
 </body>
