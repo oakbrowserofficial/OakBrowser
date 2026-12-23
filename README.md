@@ -1,4 +1,4 @@
-# 🌳 Oak Browser 0.5.6 Early Access (executable: OakBrowser.exe) — private, protection-first browser for Windows
+# 🌳 Oak Browser 0.6 Early Access (executable: OakBrowser.exe) — private, protection-first browser for Windows
 
 Oak Browser is a tabbed desktop browser built on **.NET 9 + Microsoft Edge WebView2**.
 It uses **DuckDuckGo** as its search engine everywhere and screens **every single
