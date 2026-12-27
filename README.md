@@ -1,4 +1,15 @@
-# 🌳 Oak Browser 0.6 Early Access (executable: OakBrowser.exe) — private, protection-first browser for Windows
+# 🌳 Oak Browser
+
+[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-16834B?style=for-the-badge)](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/latest/download/OakBrowser-win-Setup.exe) [![Portable ZIP](https://img.shields.io/badge/Portable_ZIP-305363?style=for-the-badge)](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/download/v0.7.0/OakBrowser-0.7.0-Windows.zip)
+
+**Windows x64 · 0.7 Early Access** · [Release notes and all downloads](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/latest)
+
+- **Download for Windows** — Run `OakBrowser-win-Setup.exe` for a Start menu shortcut and in-app updates.
+- **Portable ZIP** — Right-click the ZIP, choose **Extract All**, then open **OakBrowser.exe** in the extracted folder. Keep the other files alongside it.
+
+Both builds are unsigned and require [Microsoft Edge WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
+
+---
 
 Oak Browser is a tabbed desktop browser built on **.NET 9 + Microsoft Edge WebView2**.
 It uses **DuckDuckGo** as its search engine everywhere and screens **every single
@@ -125,6 +136,6 @@ Update the project version, informational label and About text. Run Package-Wind
 
 - OakBrowser-win-Setup.exe for first-time installation and migration
 - releases.win.json and OakBrowser-X.Y.Z-full.nupkg for Velopack
-- OakBrowser-X.Y.Z-Windows.zip containing Setup for older release checkers
+- OakBrowser-X.Y.Z-Windows.zip containing the portable app and its dependencies
 
 Update updates.json on the release repository's main branch with version X.Y.Z, the direct installer URL and release notes. Installed copies check the latest GitHub release's Velopack feed when either official feed is selected. Older portable copies need to run Setup once. Users should save work and close portable Oak before running Setup, then use the Start menu shortcut.
