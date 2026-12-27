@@ -1,10 +1,10 @@
 # 🌳 Oak Browser
 
-[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-16834B?style=for-the-badge)](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/latest/download/OakBrowser-win-Setup.exe) [![Portable ZIP](https://img.shields.io/badge/Portable_ZIP-305363?style=for-the-badge)](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/download/v0.7.0/OakBrowser-0.7.0-Windows.zip)
+[![Install for Windows](https://img.shields.io/badge/Install_for_Windows-16834B?style=for-the-badge)](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/latest/download/OakBrowser-win-Setup.exe) [![Portable ZIP](https://img.shields.io/badge/Portable_ZIP-305363?style=for-the-badge)](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/download/v0.8.0/OakBrowser-0.8.0-Windows.zip)
 
-**Windows x64 · 0.7 Early Access** · [Release notes and all downloads](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/latest)
+**Windows x64 · 0.8 Early Access** · [Release notes and all downloads](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/latest)
 
-- **Download for Windows** — Run `OakBrowser-win-Setup.exe` for a Start menu shortcut and in-app updates.
+- **Install for Windows** — Run `OakBrowser-win-Setup.exe` for a Start menu shortcut and in-app updates.
 - **Portable ZIP** — Right-click the ZIP, choose **Extract All**, then open **OakBrowser.exe** in the extracted folder. Keep the other files alongside it.
 
 Both builds are unsigned and require [Microsoft Edge WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
@@ -12,8 +12,7 @@ Both builds are unsigned and require [Microsoft Edge WebView2](https://developer
 ---
 
 Oak Browser is a tabbed desktop browser built on **.NET 9 + Microsoft Edge WebView2**.
-It uses **DuckDuckGo** as its search engine everywhere and screens **every single
-network request** through a local security engine — nothing is sent to any cloud.
+Oak defaults to **DuckDuckGo** and also supports **Mojeek**. It filters requests locally. Optional services such as translation and bug reports send data to their providers.
 
 > **Built with OpenCode.**
 
@@ -65,8 +64,7 @@ Requires the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/w
 
 | Feature | How it works |
 |---|---|
-| 🦆 **DuckDuckGo by default, your engine when you want it** | The omnibox sends anything that isn't a URL to your chosen search engine, and the start page search box does the same. **DuckDuckGo is the default** (and the safer option); Google, Brave and Bing (Microsoft Edge) can be picked in Settings → *General* → *Search engine* — switching away from DuckDuckGo always asks for confirmation first. The engine deliberately isn't switchable from the toolbar: Settings is the only place it changes. |
-| 🙅 **No "get our browser" nags** | DuckDuckGo's install promos are removed on-page: the "Get Our Windows Browser" card ("Protect your data as you search, browse, and use AI."), "Upgrade to our Private Browser" blurbs, "Install DuckDuckGo" badges and the "Protection. Privacy. Peace of mind." tagline strip — you're already using it. The ☰ menu and search box are never touched. |
+| **Search** | DuckDuckGo is the default. Use the address bar or Settings to switch between DuckDuckGo and Mojeek. |
 | ✨ **Typo auto-correct** | Misspelled addresses fix themselves: `gogle.com`, `google.con` or `amazin` navigate straight to the right site instead of a dead page. Fuzzy matching against ~190 popular sites, with TLD fixes (`.con` → `.com`) and scheme typo repair (`htps://`). Correctly spelled words still search normally. |
 | 🛡 **Ad blocker** | Every WebView2 request is matched against a built-in list of **46,000+ ad domains** (merged from AnudeepND + AdAway, de-duplicated — compiled into the app), **plus third-party path heuristics** that catch ad endpoints served from shared CDNs. Blocked → request never fires. |
 | 🧹 **In-page ad shield** | DNS-level blocking can't catch ads a site renders from its own domain (Fandom and other wiki farms), so an injected script additionally hides and removes rendered ad slots — Google AdSense/DFP containers, Taboola/Outbrain widgets, sticky/interstitial ads and anti-adblock banners — and keeps sweeping as ads are lazily injected while you scroll. **Social media ads are blocked on-site too**: on YouTube the player API responses are scrubbed of ad schedules before the player reads them (video ads never start), feed/home/search ad slots are hidden, Skip is auto-clicked, overlay banners dismissed and any ad that does slip through is ended early; on Facebook & Instagram "Sponsored" posts are removed from the feed; on TikTok sponsored feed items; plus promoted posts on X and Reddit. It follows the Ads/Trackers toggles in the Security Center and fails open (shield stays up) if the bridge is unavailable. |
@@ -119,7 +117,7 @@ Then click **Reload blocklists** in the Security Center (or restart Oak Browser)
 ## Privacy notes
 
 - Search goes to your chosen engine — DuckDuckGo by default; switching away from it asks for
-  confirmation. Oak Browser never proxies, logs or profiles your traffic.
+  confirmation. Search queries go directly to the provider you select.
 - All blocking runs locally from lists on disk; no telemetry, no crash reporting.
 - Downloads: with a VirusTotal key set, only the file's SHA-256 fingerprint is sent to
   virustotal.com; the file itself only ever leaves the machine if you enable uploads.
