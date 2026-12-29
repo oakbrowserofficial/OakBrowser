@@ -1,8 +1,8 @@
 # 🌳 Oak Browser
 
-[![Install for Windows](https://img.shields.io/badge/Install_for_Windows-16834B?style=for-the-badge)](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/latest/download/OakBrowser-win-Setup.exe) [![Portable ZIP](https://img.shields.io/badge/Portable_ZIP-305363?style=for-the-badge)](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/download/v0.9.0/OakBrowser-0.9.0-Windows.zip)
+[![Install for Windows](https://img.shields.io/badge/Install_for_Windows-16834B?style=for-the-badge)](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/latest/download/OakBrowser-win-Setup.exe) [![Portable ZIP](https://img.shields.io/badge/Portable_ZIP-305363?style=for-the-badge)](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/download/v1.0.0/OakBrowser-1.0.0-Windows.zip)
 
-**Windows x64 · 0.9 Early Access** · [Release notes and all downloads](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/latest)
+**Windows x64 · 1.0 Official Release** · [Release notes and all downloads](https://github.com/oakbrowserofficial/OakBrowser-Releases/releases/latest)
 
 - **Install for Windows** — Run `OakBrowser-win-Setup.exe` for a Start menu shortcut and in-app updates.
 - **Portable ZIP** — Right-click the ZIP, choose **Extract All**, then open **OakBrowser.exe** in the extracted folder. Keep the other files alongside it.
@@ -39,7 +39,7 @@ OakBB/
     ├── SecurityDialog.cs     # 🛡 Security Center UI
     ├── AdShield.cs           # injected script that hides/removes in-page ad slots
     ├── DownloadScanner.cs    # ⬇ downloads: VirusTotal (hash) + Microsoft Defender (file)
-    ├── VirusTotalScanner.cs  # 🧪 SHA-256 lookups + optional uploads against virustotal.com
+    ├── VirusTotalScanner.cs  # 🧪 SHA-256 lookups against virustotal.com
     ├── DownloadDialog.cs     # ⬇ "Download this file?" confirmation
     ├── HomeBridge.cs         # JS ↔ app bridge for the start page (wallpapers, widget tiles, bug reports…)
     ├── DomainCorrector.cs    # omnibox typo auto-correct ("gogle.com" → google.com)
@@ -79,7 +79,7 @@ Requires the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/w
 | 🪶 **Lightweight mode** | For older PCs: forces tab sleeping with a short 2-minute timer and turns off the custom background image. |
 | 🧩 **Start page widgets** | Shortcut tiles under the search box, editable right on the Start page: **✎ Edit tiles** opens edit mode — click a tile to rename/re-address it, ✕ removes it, ＋ adds a new one. Also customizable in Settings → *Start page widgets* (one `Name \| URL` per line); when nothing is configured the defaults **YouTube, Reddit and Wikipedia** are shown. Tiles show the site's logo (DuckDuckGo's icon CDN, the site's own favicon as fallback, a colored letter avatar if both fail). |
 | ⬇ **Download confirmation** | Before anything is saved, Oak Browser asks *"Download this file?"* — showing the file name, the site it comes from and where it will land. Cancel stops it before a single byte is written. |
-| 🧪 **VirusTotal download scanning** | Optional, opt-in by key: paste your own free API key in Settings → Privacy & security and every download's SHA-256 fingerprint is checked against **~70 antivirus engines** before you can open it. 2+ detections → the file is deleted instantly and the site it came from is **permanently blocked** (added to your blocklists, survives restarts). 1 detection → kept but flagged. No key, or a file VT has never seen → the local Microsoft Defender scan takes over (unknowns can optionally be uploaded for a fresh scan, off by default). Only the fingerprint leaves your machine — never the file, unless you enable uploads. |
+| 🧪 **VirusTotal download scanning** | With a key configured and scanning enabled, Oak sends the file fingerprint and API key to VirusTotal. Unknown files fall back to local Microsoft Defender scanning. Oak never uploads the file to VirusTotal. |
 | ⚙️ **Settings tab** | The ⚙ button next to ⌂ opens a card-style settings page — *General* (search engine, your own homepage, restore session), *Privacy*, *Threat protection*, *Filter lists*, *Download scanning* and *Appearance* — with toggle switches, your accent color (Oak Green, Yellow, Red, Purple, Black, White), a light or dark color mode under General — all saved to `%APPDATA%\Oak Browser\settings.json`. |
 | 🖼 **Custom background image** | Pick any picture from your PC under *Appearance → Background image* — it sits behind the Start page and Settings under an automatic readability scrim, in both dark and light mode. The file is copied to `%APPDATA%\Oak Browser\wallpaper` (so the original can move) and never leaves your machine; scripts on web pages can't read it back. |
 | 🏠 **Homepage & restore session** | Set any homepage (default `oakbb.home`); new tabs and the ⌂ Home button open it. *Restore session* reopens your tabs after a restart. |
@@ -120,7 +120,7 @@ Then click **Reload blocklists** in the Security Center (or restart Oak Browser)
   confirmation. Search queries go directly to the provider you select.
 - All blocking runs locally from lists on disk; no telemetry, no crash reporting.
 - Downloads: with a VirusTotal key set, only the file's SHA-256 fingerprint is sent to
-  virustotal.com; the file itself only ever leaves the machine if you enable uploads.
+  virustotal.com along with your API key. Oak does not upload the file.
 - The Security Center's log lives only in memory and resets when you close Oak Browser.
 
 ## Roadmap ideas
